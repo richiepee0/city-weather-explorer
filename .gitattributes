@@ -1,0 +1,5 @@
+* text=auto eol=lf
+*.docx binary
+*.png binary
+# Preserve vendor-generated runtime declarations without whitespace rewrites.
+worker-configuration.d.ts whitespace=-blank-at-eol

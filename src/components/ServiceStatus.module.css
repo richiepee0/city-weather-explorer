@@ -1,0 +1,18 @@
+.container {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 1rem;
+  padding: 1.25rem 0;
+  border-top: 1px solid var(--color-border);
+  font-size: 0.875rem;
+}
+
+.message { display: flex; align-items: baseline; gap: 0.65rem; }
+.dot { width: 0.5rem; height: 0.5rem; border-radius: 50%; background: var(--color-muted); }
+.dot[data-state='success'] { background: var(--color-accent); }
+.dot[data-state='error'] { background: var(--color-error); }
+.error { color: var(--color-error); margin: 0.3rem 0 0; }
+.container button { min-height: 44px; padding: 0.5rem 0.85rem; border: 1px solid var(--color-border); border-radius: 0.5rem; background: transparent; color: var(--color-text); font: inherit; }
+.container button:disabled { opacity: 0.6; cursor: wait; }
