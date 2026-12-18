@@ -1,0 +1,29 @@
+.page { max-width: 1180px; margin: 0 auto; padding: 0 clamp(1.25rem, 5vw, 4rem); }
+.header { min-height: 108px; display: flex; align-items: center; justify-content: space-between; gap: 1rem; border-bottom: 1px solid var(--color-border); }
+.brand { display: flex; align-items: center; gap: 0.8rem; color: var(--color-text); text-decoration: none; font-size: 0.875rem; line-height: 1.25; }
+.brand strong { font-size: 1.15rem; font-weight: 650; }
+.brandMark { display: grid; place-items: center; width: 44px; height: 44px; border: 1px solid var(--color-text); border-radius: 50%; font-size: 1.5rem; }
+.badge { font-size: 0.75rem; letter-spacing: 0.08em; text-transform: uppercase; padding: 0.4rem 0.7rem; border: 1px solid var(--color-border); border-radius: 2rem; }
+.hero { position: relative; padding: clamp(3rem, 7vw, 6rem) 0; }
+.eyebrow { margin: 0 0 1.8rem; color: var(--color-accent); font-size: 0.75rem; font-weight: 700; letter-spacing: 0.12em; text-transform: uppercase; }
+.hero h1 { position: relative; z-index: 1; margin: 0; font-size: clamp(3.7rem, 10vw, 7.2rem); letter-spacing: -0.065em; font-weight: 550; line-height: 0.98; }
+.hero h1 span { color: var(--color-accent); }
+.intro { position: relative; z-index: 1; max-width: 430px; margin: 1.9rem 0; font-size: 1.1rem; line-height: 1.7; color: var(--color-muted); }
+.notice { display: inline-block; position: relative; z-index: 1; padding: 0.85rem 1rem; background: var(--color-surface); border: 1px solid var(--color-border); border-radius: 0.6rem; font-size: 0.875rem; }
+.orbit { position: absolute; width: 300px; height: 300px; top: 100px; right: 0; border: 1px solid var(--color-border); border-radius: 50%; display: grid; place-items: center; }
+.orbit::before { content: ''; position: absolute; inset: 24px; border: 1px solid var(--color-border); border-radius: 50%; }
+.orbit span { width: 170px; height: 170px; border-radius: 50%; background: linear-gradient(140deg, #e2b979, #e9d8a9 60%, #efe8d6); }
+.features { padding: 0 0 3rem; }
+.sectionHeading { display: flex; flex-wrap: wrap; align-items: baseline; gap: 0.5rem 1rem; justify-content: space-between; margin-bottom: 1.5rem; }
+.sectionHeading h2 { font-size: 1.1rem; font-weight: 600; margin: 0; }
+.sectionHeading p { margin: 0; color: var(--color-muted); font-size: 0.85rem; }
+.grid { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 1rem; }
+.feature { padding: 1.5rem; border: 1px solid var(--color-border); border-radius: 0.75rem; background: var(--color-surface); }
+.number { display: block; margin-bottom: 2rem; font-size: 0.75rem; color: var(--color-accent); }
+.feature h3 { margin: 0 0 0.75rem; font-weight: 600; font-size: 1.05rem; letter-spacing: -0.02em; }
+.feature p { margin: 0; color: var(--color-muted); font-size: 0.875rem; line-height: 1.7; }
+.footerNote { display: flex; flex-wrap: wrap; gap: 0.5rem 1rem; justify-content: space-between; padding: 0.6rem 0 1.5rem; color: var(--color-muted); font-size: 0.75rem; }
+.skipLink { position: absolute; top: -100px; z-index: 10; background: var(--color-text); color: white; padding: 1rem; border-radius: 0.5rem; }
+.skipLink:focus { top: 10px; }
+@media (max-width: 900px) { .orbit { width: 230px; height: 230px; top: 100px; opacity: 0.7; } .orbit span { width: 120px; height: 120px; } }
+@media (max-width: 700px) { .header { min-height: 88px; } .orbit { display: none; } .grid { grid-template-columns: 1fr; } .number { margin-bottom: 1rem; } .hero { padding-bottom: 3.5rem; } }

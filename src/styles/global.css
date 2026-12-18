@@ -1,0 +1,9 @@
+@import './tokens.css';
+
+* { box-sizing: border-box; }
+body { margin: 0; min-width: 320px; }
+button { cursor: pointer; }
+button:focus-visible, a:focus-visible { outline: 3px solid var(--color-accent); outline-offset: 4px; }
+button:disabled { cursor: default; }
+::selection { background: #d7e7da; color: var(--color-text); }
+@media (prefers-reduced-motion: no-preference) { html { scroll-behavior: smooth; } }

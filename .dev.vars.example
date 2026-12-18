@@ -1,0 +1,5 @@
+# The foundation and /api/health require no credentials.
+# Add real values only when implementing authenticated provider routes.
+# Copy to .dev.vars locally; never commit that file.
+GEOAPIFY_API_KEY=replace-with-your-project-key
+LOCATION_SIGNING_SECRET=replace-with-a-random-secret
