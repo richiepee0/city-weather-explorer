@@ -2,7 +2,7 @@
 
 A US-focused React portfolio project for local weather, nearby-city comparisons, and attraction discovery through city, ZIP code, or device-location search.
 
-Work is tracked in Jira. This branch implements **SCRUM-8: Initialize React and Worker project**.
+Work is tracked in Jira. The initial foundation was delivered under **SCRUM-8**; **SCRUM-9** tracks preview hosting and request-budget validation.
 
 ## Current scope
 
@@ -22,7 +22,6 @@ The installed Cloudflare tooling requires a newer runtime than Node 22.12. Switc
 ```sh
 git clone https://github.com/richiepee0/city-weather-explorer.git
 cd city-weather-explorer
-git switch SCRUM-8-project-foundation
 npm ci
 npm run dev
 ```
@@ -59,6 +58,14 @@ Smoke tests disable Cloudflare's optional request-metadata lookup for determinis
 
 GitHub's `Project checks` workflow runs the checks and Chromium smoke tests on pull requests and changes to main. It does not deploy or consume weather/location quotas.
 
+## Preview preparation
+
+`npm run validate:preview` checks a build for the separate `city-weather-explorer-preview` Worker without uploading it or needing a Cloudflare login. It does not deploy production. After that build, `npm run profile:startup` captures a local startup CPU profile under the ignored `.cloudflare` directory. Startup profiling does not measure per-request CPU or provider latency.
+
+Hosted preview checks and representative workload measurements are still pending. Jira holds the request-budget assumptions and validation evidence needed before the hosting-validation ticket is Done.
+
+Preview builds also expose fixed synthetic workloads at `/api/preview-probe/location`, `/nearby`, `/attractions`, and `/weather` (the latter three use the same `/api/preview-probe` prefix). They exercise runtime validation, standard signing/verification, parsing, and bounded normalization without provider calls or user-supplied data. They return summaries only and make no per-request CPU claims; use platform metrics for that measurement. These routes are absent from the production entry point and are not production provider/security adapters.
+
 ## Project boundaries
 
 | Location | Responsibility |
@@ -84,4 +91,4 @@ The API's health response is not cached. There is no geolocation prompt, locatio
 
 The Word planning documents and wireframes remain review references in Jira. Planning attachments are excluded from Git; Jira records their acceptance and work status. `docs/planning/README.md` describes the remaining validation gates.
 
-The initial repository has a small main-branch bootstrap and this foundation branch. Merge through a reviewed pull request after checks pass. Preview hosting, CPU/quota profiling, data-provider adapters, canonical city normalization, and production release remain separate tasks. No cloud deployment or paid-plan change is included here.
+Merge changes through reviewed pull requests after checks pass. Preview hosting and CPU/quota profiling are in progress under SCRUM-9. Data-provider adapters, canonical city normalization, and production release remain subsequent tasks. No cloud deployment or paid-plan change has been performed by the local preview preparation.

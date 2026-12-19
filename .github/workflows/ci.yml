@@ -25,6 +25,7 @@ jobs:
           cache: npm
       - run: npm ci
       - run: npm run check
+      - run: npm run validate:preview
       - name: Verify generated Worker types are current
         run: git diff --exit-code -- worker-configuration.d.ts
       - run: npx playwright install --with-deps chromium

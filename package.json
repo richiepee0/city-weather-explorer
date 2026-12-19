@@ -6,6 +6,9 @@
   "scripts": {
     "dev": "vite",
     "build": "npm run typecheck && vite build",
+    "build:preview": "npm run typecheck && vite build --mode preview",
+    "validate:preview": "npm run build:preview && cf deploy --prebuilt --mode preview --dry-run --no-provision",
+    "profile:startup": "cf workers check --prebuilt --outfile .cloudflare/worker-startup.cpuprofile",
     "lint": "oxlint --deny-warnings",
     "types:generate": "cf workers types -o worker-configuration.d.ts",
     "typecheck": "npm run types:generate && tsc -p tsconfig.app.json && tsc -p tsconfig.worker.json && tsc -p tsconfig.node.json && tsc -p tsconfig.test.json",
