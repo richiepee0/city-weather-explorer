@@ -1,7 +1,8 @@
 import { handleRequest } from './app'
+import type { LocationEnv } from './routes/locations'
 
 export default {
   fetch(request, env) {
-    return handleRequest(request, env.ASSETS)
+    return handleRequest(request, env.ASSETS, env)
   },
-} satisfies ExportedHandler<Cloudflare.Env>
+} satisfies ExportedHandler<Cloudflare.Env & LocationEnv>
