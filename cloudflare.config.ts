@@ -1,8 +1,8 @@
 import { bindings, defineConfig } from 'cf/config'
 
-export default defineConfig({
+export default defineConfig(({ mode }) => ({
   worker: {
-    name: 'city-weather-explorer',
+    name: mode === 'preview' ? 'city-weather-explorer-preview' : 'city-weather-explorer',
     entrypoint: './worker/index.ts',
     compatibilityDate: '2026-12-18',
     env: { ASSETS: bindings.assets() },
@@ -12,4 +12,4 @@ export default defineConfig({
     },
     observability: { enabled: false },
   },
-})
+}))

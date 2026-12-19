@@ -35,3 +35,6 @@ Thumbs.db
 docs/planning/*.docx
 docs/planning/*.png
 docs/planning/*.html
+
+# Internal validation notes stay with the Jira review artifacts.
+docs/preview-validation.md
