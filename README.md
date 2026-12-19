@@ -64,6 +64,8 @@ GitHub's `Project checks` workflow runs the checks and Chromium smoke tests on p
 
 Hosted preview checks and representative workload measurements are still pending. Jira holds the request-budget assumptions and validation evidence needed before the hosting-validation ticket is Done.
 
+Preview builds also expose fixed synthetic workloads at `/api/preview-probe/location`, `/nearby`, `/attractions`, and `/weather` (the latter three use the same `/api/preview-probe` prefix). They exercise runtime validation, standard signing/verification, parsing, and bounded normalization without provider calls or user-supplied data. They return summaries only and make no per-request CPU claims; use platform metrics for that measurement. These routes are absent from the production entry point and are not production provider/security adapters.
+
 ## Project boundaries
 
 | Location | Responsibility |
