@@ -2,13 +2,13 @@
 
 A US-focused React portfolio project for local weather, nearby-city comparisons, and attraction discovery through city, ZIP code, or device-location search.
 
-Work is tracked in Jira. The initial foundation was delivered under **SCRUM-8**; **SCRUM-9** tracks preview hosting and request-budget validation.
+Work is tracked in Jira. The initial foundation was delivered under **SCRUM-8**; **SCRUM-9** tracks preview hosting and request-budget validation. **SCRUM-10** adds the location API.
 
 ## Current scope
 
 The React shell connects to a same-origin Cloudflare Worker at `/api/health`. The interface reports service availability and allows a manual retry. Unknown API routes return JSON errors rather than the SPA's HTML.
 
-City/ZIP search, geolocation, weather data, nearby-city comparisons, and attractions belong to later tickets. The foundation makes no live provider calls and needs no Geoapify key or Cloudflare account to run locally.
+The location API supports city/ZIP search and option/device resolution behind a disabled-by-default provider switch. The visible interface is still the foundation: search controls, browser geolocation, weather data, nearby-city comparisons, and attractions belong to later tickets. The default build makes no live provider calls and needs no Geoapify key or Cloudflare account to run locally.
 
 ## Prerequisites
 
@@ -41,6 +41,7 @@ npm run lint
 npm run typecheck
 npm test
 npm run build
+npm run test:runtime
 ```
 
 `npm run check` runs lint, tests, and the production build (including all TypeScript checks). `npm run types:generate` regenerates `worker-configuration.d.ts` from `cloudflare.config.ts` using the project-local Cloudflare CLI (`cf`). Commit regenerated types when bindings change. `npm run preview` serves the production build locally after a build; it does not deploy it.
@@ -62,7 +63,7 @@ GitHub's `Project checks` workflow runs the checks and Chromium smoke tests on p
 
 `npm run validate:preview` checks a build for the separate `city-weather-explorer-preview` Worker without uploading it or needing a Cloudflare login. It does not deploy production. After that build, `npm run profile:startup` captures a local startup CPU profile under the ignored `.cloudflare` directory. Startup profiling does not measure per-request CPU or provider latency.
 
-Hosted preview checks and representative workload measurements are still pending. Jira holds the request-budget assumptions and validation evidence needed before the hosting-validation ticket is Done.
+Foundation HTTPS/routing/header checks and bounded synthetic requests have passed on the hosted preview. Representative cold/missing-cache measurements and live provider accounting remain pending. Jira holds the request-budget assumptions and validation evidence needed before the hosting-validation ticket is Done.
 
 Preview builds also expose fixed synthetic workloads at `/api/preview-probe/location`, `/nearby`, `/attractions`, and `/weather` (the latter three use the same `/api/preview-probe` prefix). They exercise runtime validation, standard signing/verification, parsing, and bounded normalization without provider calls or user-supplied data. They return summaries only and make no per-request CPU claims; use platform metrics for that measurement. These routes are absent from the production entry point and are not production provider/security adapters.
 
@@ -76,6 +77,7 @@ Preview builds also expose fixed synthetic workloads at `/api/preview-probe/loca
 | `src/styles` | Design tokens and global styles |
 | `shared/contracts` | Browser-safe runtime schemas and DTO types |
 | `worker` | Server-only routing and Cloudflare entry point |
+| `worker/routes`, `worker/providers`, `worker/security` | Location orchestration, bounded Geoapify access, signed selection references |
 | `tests` | API contracts, mocked UI scenarios, and real local browser smoke tests |
 | `docs/planning` | Planning status and reference notes |
 
@@ -83,12 +85,35 @@ Oxlint enforces hooks rules and rejects server/secret imports from frontend/shar
 
 ## Secrets and data
 
-The foundation requires no secrets. `.dev.vars.example` contains placeholders for later provider work. Do not copy real keys into `VITE_*` variables, frontend/shared files, GitHub, Jira, or public documents. `.env*`, `.dev.vars*`, local credentials, generated output, and dependency folders are ignored; only explicitly named placeholder examples are allowed.
+The default disabled foundation requires no secrets. Location lookups require `GEOAPIFY_API_KEY` and `LOCATION_SIGNING_SECRET` as Worker secrets (local ignored `.dev.vars` for development). Generate an independent signing secret with at least 32 random bytes; the Geoapify key is not the signing secret. `.dev.vars.example` contains placeholders only. These optional runtime secrets are described by `LocationEnv`; the config does not declare required secrets that would block a disabled foundation build. Do not copy real keys into `VITE_*` variables, frontend/shared files, GitHub, Jira, or public documents. `.env*`, `.dev.vars*`, local credentials, generated output, and dependency folders are ignored; only explicitly named placeholder examples are allowed.
 
-The API's health response is not cached. There is no geolocation prompt, location persistence, user account, provider integration, or background polling in this ticket. Worker observability is disabled until logging/redaction is implemented and reviewed. Static assets and API responses apply basic content-type/security headers; the complete production header and privacy review remains in the later release work.
+Health and location responses are not cached. The API does not log request bodies, keys, descriptors, IP addresses, device coordinates, or full provider URLs. No location data is persisted, and no browser geolocation prompt, account, or polling is added here. Signing protects reference integrity; it does not encrypt coordinates, authenticate visitors, or prevent quota abuse. Keep descriptors and search results in browser memory when wiring the UI. Worker observability remains disabled; review platform URL/request logging before using real device coordinates. Static assets and API responses apply basic content-type/security headers; the complete production header and privacy review remains in later release work.
+
+## Location API (SCRUM-10)
+
+Both routes require JSON POST bodies and return `Cache-Control: no-store`. The API rejects query strings, cross-origin browser requests, invalid schemas, and bodies exceeding 8 KiB. A two-second body-read deadline prevents stalled uploads. Calls have a request ID; all upstream exceptions are sanitized.
+
+| Route | Body | Result |
+| --- | --- | --- |
+| `/api/locations/search` | `{ "type": "city", "query": "Newark, NJ" }` or `{ "type": "zip", "query": "07102" }` | Up to five options with city/state labels and signed `reference` strings; an unmatched ZIP yields an empty list |
+| `/api/locations/resolve` | `{ "source": "option", "optionRef": "..." }` | Verified selection, signed `descriptor`, expiry and metadata, with no extra geocoding request |
+| `/api/locations/resolve` | `{ "source": "device", "coordinates": { "lat": 40.74, "lon": -74.17 } }` | City-level reverse lookup label with the submitted coordinates retained as the origin |
+| `/api/locations/resolve` | `{ "source": "renewal", "descriptor": "..." }` | One reverse lookup for an existing signed origin; no new GPS read required |
+
+Requests cover the 50 states and DC. Results reject territories, unsupported countries, neighborhood-only records, and fuzzy ZIP substitutions. ZIPs remain strings. Invalid required data is skipped with `meta.partial`, or produces a typed provider-data failure when no usable record remains. Source attribution and provider retrieval time accompany results; resolving a signed option preserves the original retrieval time.
+
+Options last 24 hours. Origin descriptors last two hours. A validly signed origin can be re-resolved within 24 hours of issue; older references require a new search/location action. The client must attempt renewal only once per failed/expired request flow, then show retry/search. This stateless API does not track single-use references or prevent replay. Future dependent routes must verify `purpose: origin` and ordinary expiry, never use the renewal exception. City/ZIP representative points and device coordinates are distinct origin types. Reverse-lookup time zones come from the returned city record; border/time-zone coverage remains a live-data validation item.
+
+Provider access uses only fixed HTTPS Geoapify geocoding paths, `redirect: manual` with every 3xx rejected, a five-second fetch/body budget, a 512 KiB streamed response cap, and at most five records. The pinned runtime requires a compatibility flag for `redirect: error`; manual rejection avoids that dependency. There are no automatic retries; `429` responses include bounded `Retry-After` guidance. No caller-controlled provider URL, public proxy, persistent location cache, or raw upstream error is exposed.
+
+`UPSTREAM_LOOKUPS_ENABLED` is `false` in both builds. Do not enable public provider traffic until SCRUM-9's runtime/accounting gates and account-wide pacing are resolved. Missing secrets or limiter configuration fails closed. `LOCATION_RATE_LIMITER` applies an approximate coarse limit of ten incoming requests per minute to a minute-scoped HMAC identifier derived transiently from the trusted edge IP header. Shared-network visitors can share this allowance. This per-location binding is not a strict global provider quota. Namespace IDs `31010010` (preview) and `31010011` (default) are reserved in this config; confirm they do not collide with other account limiters before deployment. No account-wide outbound coordinator is provisioned here.
+
+Unit/contract tests use synthetic provider responses and test-only keys; CI spends no provider credits. `npm run test:runtime` runs the built Worker in workerd with controlled provider and limiter fixtures. It covers parsing and standard signing/verification in the actual runtime, not live provider latency or native limiter accuracy. The Windows Miniflare native limiter returned an internal emulator error during this work; a regression verifies that binding failures stop provider access. Verify the native binding on the deployed preview before enabling lookups.
+
+Before enabling the feature, configure separate preview secrets, reconcile bounded live provider usage, test real city/ZIP/reverse coverage and timing, and verify deployed logging settings. This branch does not add the search interface or claim live-provider acceptance.
 
 ## Planning and follow-up
 
 The Word planning documents and wireframes remain review references in Jira. Planning attachments are excluded from Git; Jira records their acceptance and work status. `docs/planning/README.md` describes the remaining validation gates.
 
-Merge changes through reviewed pull requests after checks pass. Preview hosting and CPU/quota profiling are in progress under SCRUM-9. Data-provider adapters, canonical city normalization, and production release remain subsequent tasks. No cloud deployment or paid-plan change has been performed by the local preview preparation.
+Merge changes through reviewed pull requests after checks pass. Preview hosting and CPU/quota profiling are in progress under SCRUM-9. Location API implementation is tracked by SCRUM-10; interactive search/weather, canonical city normalization, and production release remain subsequent tasks. No paid-plan change or provider-enabled deployment is included in SCRUM-10.
