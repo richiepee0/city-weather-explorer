@@ -20,8 +20,8 @@ export default function App() {
   async function submit(event: FormEvent<HTMLFormElement>) {
     event.preventDefault()
     const value = query.trim()
-    const type = /^\\d+$/.test(value) ? 'zip' : 'city'
-    if (type === 'zip' ? !/^\\d{5}$/.test(value) : value.length < 2 || value.length > 100) {
+    const type = /^\d+$/.test(value) ? 'zip' : 'city'
+    if (type === 'zip' ? !/^\d{5}$/.test(value) : value.length < 2 || value.length > 100) {
       setError(type === 'zip' ? 'Enter a five-digit US ZIP code.' : 'Enter at least two letters for a city.')
       return
     }
