@@ -21,8 +21,26 @@ describe('foundation interface', () => {
   it('renders the project shell and confirms the API is reachable', async () => {
     renderApp()
     expect(screen.getByRole('heading', { name: 'Your city. Your day.' })).toBeInTheDocument()
-    expect(screen.getByText('City and ZIP code search is coming next.')).toBeInTheDocument()
+    expect(screen.getByRole('textbox', { name: 'Find your city' })).toBeInTheDocument()
     expect(await screen.findByText('Service available')).toBeInTheDocument()
+  })
+
+  it('validates ZIP codes before calling the location API', async () => {
+    renderApp()
+    await userEvent.type(screen.getByRole('textbox', { name: 'Find your city' }), '071')
+    await userEvent.click(screen.getByRole('button', { name: 'Search' }))
+    expect(screen.getByRole('alert')).toHaveTextContent('Enter a five-digit US ZIP code.')
+  })
+
+  it('shows a clear disabled-provider message without losing the search form', async () => {
+    server.use(http.post('*/api/locations/search', () => HttpResponse.json({
+      error: { code: 'SERVICE_UNAVAILABLE', message: 'Location services are temporarily unavailable.' },
+    }, { status: 503 })))
+    renderApp()
+    await userEvent.type(screen.getByRole('textbox', { name: 'Find your city' }), 'Newark')
+    await userEvent.click(screen.getByRole('button', { name: 'Search' }))
+    expect(await screen.findByRole('alert')).toHaveTextContent('Live location search is not enabled')
+    expect(screen.getByRole('textbox', { name: 'Find your city' })).toHaveValue('Newark')
   })
 
   it('shows a recoverable failure without automatic request retries', async () => {
