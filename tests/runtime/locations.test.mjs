@@ -1,12 +1,31 @@
 import assert from 'node:assert/strict'
-import { readFileSync } from 'node:fs'
+import { mkdtempSync, readFileSync, rmSync } from 'node:fs'
+import { tmpdir } from 'node:os'
+import { join } from 'node:path'
+import { setTimeout } from 'node:timers/promises'
 import { test } from 'node:test'
 import { Miniflare, Response, convertV4MiniflareOptions } from 'miniflare'
 import { providerPlace, testSecret, testApiKey } from '../worker/location-fixtures.ts'
 
 test('built Worker runs location selection against controlled provider and limiter fixtures', async t => {
   const calls = []
-  const runtime = new Miniflare(convertV4MiniflareOptions({
+  let throttle = false
+  const persistence = mkdtempSync(join(tmpdir(), 'weather-budget-'))
+  const application = readFileSync('.cloudflare/output/v1/workers/default/bundle/index.js', 'utf8')
+  const bindings = { UPSTREAM_LOOKUPS_ENABLED: 'true', GEOAPIFY_API_KEY: testApiKey, LOCATION_SIGNING_SECRET: testSecret }
+  const outboundService = request => {
+    const url = new URL(request.url)
+    assert.equal(url.origin, 'https://api.geoapify.com')
+    assert.equal(url.searchParams.get('apiKey'), testApiKey)
+    calls.push(url.pathname)
+    if (throttle) return new Response(null, { status: 429, headers: { 'Retry-After': '60' } })
+    const zip = url.searchParams.get('type') === 'postcode'
+    return Response.json({ results: [providerPlace(zip ? { result_type: 'postcode' } : {})] })
+  }
+  const options = convertV4MiniflareOptions({
+    resourcePersistencePath: persistence,
+    workers: [{
+    name: 'web',
     modules: [
       { type: 'ESModule', path: 'fixture-entry.mjs', contents: `
         import application from './application.mjs';
@@ -19,20 +38,21 @@ test('built Worker runs location selection against controlled provider and limit
           return application.fetch(request, { ...env, LOCATION_RATE_LIMITER: limiter }, ctx);
         }};
       ` },
-      { type: 'ESModule', path: 'application.mjs', contents: readFileSync('.cloudflare/output/v1/workers/default/bundle/index.js', 'utf8') },
+      { type: 'ESModule', path: 'application.mjs', contents: application },
     ],
     compatibilityDate: '2026-12-18', cf: false,
-    bindings: { UPSTREAM_LOOKUPS_ENABLED: 'true', GEOAPIFY_API_KEY: testApiKey, LOCATION_SIGNING_SECRET: testSecret },
+    bindings,
+    durableObjects: { GEOAPIFY_BUDGET: { className: 'GeoapifyBudget', scriptName: 'budget-host', useSQLite: true } },
     serviceBindings: { ASSETS: () => new Response('Test has no assets', { status: 404 }) },
-    outboundService(request) {
-      const url = new URL(request.url)
-      assert.equal(url.origin, 'https://api.geoapify.com')
-      assert.equal(url.searchParams.get('apiKey'), testApiKey)
-      calls.push(url.pathname)
-      const zip = url.searchParams.get('type') === 'postcode'
-      return Response.json({ results: [providerPlace(zip ? { result_type: 'postcode' } : {})] })
-    },
-  }))
+    outboundService,
+    }, {
+      name: 'budget-host', compatibilityDate: '2026-12-18', cf: false, bindings,
+      modules: [{ type: 'ESModule', path: 'budget-host.mjs', contents: application }],
+      durableObjects: { GEOAPIFY_BUDGET: { className: 'GeoapifyBudget', useSQLite: true } },
+      outboundService,
+    }],
+  })
+  let runtime = new Miniflare(options)
   const post = (route, body) => runtime.dispatchFetch(`https://example.test/api/locations/${route}`, {
     method: 'POST', headers: { 'Content-Type': 'application/json', Origin: 'https://example.test' }, body: JSON.stringify(body),
   })
@@ -56,18 +76,29 @@ test('built Worker runs location selection against controlled provider and limit
       assert.equal(calls.length, 1)
       assert.equal(response.headers.get('Cache-Control'), 'no-store')
     })
+    await t.test('different visitors share the same durable pacing allowance', async () => {
+      const responses = await Promise.all(['192.0.2.1', '192.0.2.2'].map(ip => runtime.dispatchFetch('https://example.test/api/locations/search', {
+        method: 'POST', headers: { 'Content-Type': 'application/json', 'CF-Connecting-IP': ip },
+        body: JSON.stringify({ type: 'city', query: 'Newark' }),
+      })))
+      assert.deepEqual(responses.map(response => response.status), [429, 429])
+      assert.equal(calls.length, 1)
+    })
     await t.test('ZIP search preserves zeros in the real Worker parser', async () => {
+      await setTimeout(1050)
       const response = await post('search', { type: 'zip', query: '07102' })
       assert.equal(response.status, 200)
       assert.equal((await response.json()).options[0].origin.place.postcode, '07102')
     })
     await t.test('device resolution retains submitted coordinates', async () => {
+      await setTimeout(1050)
       const coordinates = { lat: 40.74, lon: -74.17 }
       const response = await post('resolve', { source: 'device', coordinates })
       assert.equal(response.status, 200)
       assert.deepEqual((await response.json()).location.place.coordinates, coordinates)
     })
     await t.test('existing origin renewal verifies the descriptor and re-resolves once', async () => {
+      await setTimeout(1050)
       const count = calls.length
       const response = await post('resolve', { source: 'renewal', descriptor })
       assert.equal(response.status, 200)
@@ -82,5 +113,20 @@ test('built Worker runs location selection against controlled provider and limit
       assert.equal(calls.length, count)
     })
     assert.equal(calls.length, 4)
-  } finally { await runtime.dispose() }
+    await t.test('provider throttling survives a full workerd restart using SQLite state', async () => {
+      await setTimeout(1050)
+      throttle = true
+      const first = await post('search', { type: 'city', query: 'Newark' })
+      assert.equal(first.status, 429)
+      assert.equal(first.headers.get('Retry-After'), '60')
+      assert.equal(calls.length, 5)
+      await runtime.dispose()
+      runtime = new Miniflare(options)
+      const second = await post('search', { type: 'city', query: 'Newark' })
+      assert.equal(second.status, 429)
+      assert.ok(Number(second.headers.get('Retry-After')) > 50)
+      assert.equal(calls.length, 5)
+    })
+  } finally { await runtime.dispose(); rmSync(persistence, { recursive: true, force: true }) }
 })
+
