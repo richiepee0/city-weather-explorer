@@ -9,8 +9,9 @@ export default defineConfig(({ mode }) => ({
     exports: { GeoapifyBudget: exports.durableObject({ storage: 'sqlite' }) },
     env: {
       ASSETS: bindings.assets(),
-      // Keep provider traffic disabled until runtime/quota gates and secrets are configured.
-      UPSTREAM_LOOKUPS_ENABLED: bindings.text('false'),
+      // Live preview validated with its shared budget and runtime secrets.
+      // Keep the default/production build disabled until its release validation.
+      UPSTREAM_LOOKUPS_ENABLED: bindings.text(mode === 'preview' ? 'true' : 'false'),
       // Intentionally share the deployed preview namespace across both builds.
       // Do not use per-preview ctx.exports: that would create independent budgets.
       GEOAPIFY_BUDGET: bindings.durableObject({ worker: 'city-weather-explorer-preview', exportName: 'GeoapifyBudget' }),
