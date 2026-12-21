@@ -11,3 +11,5 @@ Weather contracts cover validated origins/scopes, bounded provider parsing, part
 
 Run `npm test` for contracts/UI and `npm run test:e2e` for browser smoke tests. CI uses Node from `.node-version`. Add behavior-based fixtures and journeys alongside future features; do not add empty tests to satisfy tooling.
 
+Nearby fixtures cover canonical point/boundary identities, neighborhood-parent exclusion, distance/radius, same-name cities, partial results and discovery limits. Real built-runtime tests also cover Places HTTP parsing through the existing shared Geoapify allowance and a Places cooldown surviving restart. The comparison browser journey checks current-only card queries, independent failure, shared units, keyboard city switching and narrow-screen overflow. No CI test uses real providers.
+

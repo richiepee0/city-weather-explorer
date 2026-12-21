@@ -4,14 +4,14 @@ import type { LocationResolveResponse } from '../../../shared/contracts/location
 import { WEATHER_FRESH_MS } from '../../../shared/weather'
 import { loadWeather, WeatherError, weatherIdentity } from './api'
 
-export function useWeather(selection: LocationResolveResponse) {
+export function useWeather(selection: LocationResolveResponse, scope: 'full' | 'current' = 'full') {
   const [visible, setVisible] = useState(() => document.visibilityState !== 'hidden')
   const reference = useRef(selection)
   const cooldown = useRef<WeatherError | null>(null)
   const client = useQueryClient()
   const identity = weatherIdentity(selection)
   const query = useQuery({
-    queryKey: ['weather', identity, 'full'],
+    queryKey: ['weather', identity, scope],
     queryFn: async ({ signal }) => {
       if (cooldown.current && cooldown.current.retryAt > Date.now()) throw cooldown.current
       // Let a cancelled mount settle before spending a provider request. In
@@ -19,7 +19,7 @@ export function useWeather(selection: LocationResolveResponse) {
       await Promise.resolve()
       signal.throwIfAborted()
       try {
-        const result = await loadWeather(reference.current, signal)
+        const result = await loadWeather(reference.current, signal, scope)
         reference.current = result.selection
         cooldown.current = null
         return result.weather

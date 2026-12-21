@@ -1,7 +1,7 @@
 import { useEffect, useRef, useState, type FormEvent } from 'react'
 import { locationResolveResponseSchema, locationSearchResponseSchema, type LocationOrigin, type LocationResolveResponse } from '../../shared/contracts/location'
 import { ServiceStatus } from '../components/ServiceStatus'
-import { WeatherPanel } from '../features/weather/WeatherPanel'
+import { LocationDashboard } from '../features/weather/LocationDashboard'
 import styles from './App.module.css'
 
 const features = [
@@ -103,7 +103,10 @@ export default function App() {
           </div>
           <div className={styles.orbit} aria-hidden="true"><span /></div>
         </section>
-        {selected && <WeatherPanel key={selected.descriptor} selection={selected} />}
+        {selected && <LocationDashboard key={selected.descriptor} selection={selected} onSelect={value => {
+          active.current?.abort(); generation.current++; setBusy(false); setResolving(''); setError(''); setOptions([]); setSelected(value)
+          requestAnimationFrame(() => document.getElementById('weather-title')?.focus())
+        }} />}
 
         <section className={styles.features} aria-labelledby="features-title">
           <div className={styles.sectionHeading}>
@@ -111,7 +114,7 @@ export default function App() {
             <p>Weather and local discovery, together.</p>
           </div>
           <div className={styles.grid}>
-            {features.filter(feature => !selected || feature.id !== 'weather').map((feature) => (
+            {features.filter(feature => !selected || (feature.id !== 'weather' && feature.id !== 'nearby')).map((feature) => (
               <article className={styles.feature} key={feature.id} id={feature.id}>
                 <span className={styles.number}>{feature.number}</span>
                 <h3>{feature.title}</h3>

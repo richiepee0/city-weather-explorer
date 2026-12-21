@@ -1,12 +1,13 @@
 import { weatherResponseSchema, type WeatherResponse } from '../../../shared/contracts/weather'
 import { locationResolveResponseSchema, type LocationResolveResponse } from '../../../shared/contracts/location'
+import { weatherRequests } from './request-queue'
 
 export class WeatherError extends Error {
   readonly code: string
   readonly retryAt: number
   constructor(message: string, code: string, retryAt = 0) { super(message); this.code = code; this.retryAt = retryAt }
 }
-async function post(path: string, body: unknown, signal: AbortSignal) {
+export async function post(path: string, body: unknown, signal: AbortSignal) {
   const response = await fetch(path, { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(body), signal })
   const payload = await response.json().catch(() => null) as { error?: { code?: string; message?: string; retryAfterSeconds?: number } } | null
   if (!response.ok) {
@@ -24,7 +25,7 @@ export function weatherIdentity(selection: LocationResolveResponse) {
 export async function loadWeather(selection: LocationResolveResponse, signal: AbortSignal,
   scope: 'full' | 'current' = 'full'): Promise<{ weather: WeatherResponse; selection: LocationResolveResponse }> {
   let current = selection
-  const request = () => post('/api/weather', { descriptor: current.descriptor, scope }, signal)
+  const request = () => weatherRequests.run(scope, signal, () => post('/api/weather', { descriptor: current.descriptor, scope }, signal))
   let payload: unknown
   try { payload = await request() }
   catch (error) {

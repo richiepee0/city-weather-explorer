@@ -7,9 +7,10 @@ import styles from './WeatherPanel.module.css'
 function readUnits(): Units {
   try { return localStorage.getItem('cwe.units') === 'metric' ? 'metric' : 'imperial' } catch { return 'imperial' }
 }
-export function WeatherPanel({ selection }: { selection: LocationResolveResponse }) {
+export function WeatherPanel({ selection, units: sharedUnits, onUnitsChange }: { selection: LocationResolveResponse; units?: Units; onUnitsChange?: (units: Units) => void }) {
   const weather = useWeather(selection)
-  const [units, setUnits] = useState<Units>(readUnits)
+  const [localUnits, setUnits] = useState<Units>(readUnits)
+  const units = sharedUnits ?? localUnits
   const data = weather.data
   const zone = selection.location.place.timeZone
   const clock = useMemo(() => new Intl.DateTimeFormat('en-US', { timeZone: zone, month: 'short', day: 'numeric', hour: 'numeric', minute: '2-digit', timeZoneName: 'short' }), [zone])
@@ -17,12 +18,13 @@ export function WeatherPanel({ selection }: { selection: LocationResolveResponse
   const dayClock = useMemo(() => new Intl.DateTimeFormat('en-US', { timeZone: zone, weekday: 'short', month: 'short', day: 'numeric' }), [zone])
   const forecast = useMemo(() => data ? summarizeForecast(data.hourly, zone, Date.parse(data.retrievedAt) / 1000) : null, [data, zone])
   const changeUnits = (value: Units) => {
+    if (onUnitsChange) { onUnitsChange(value); return }
     setUnits(value)
     try { localStorage.setItem('cwe.units', value) } catch { /* Session preference still works. */ }
   }
   return <section className={styles.panel} aria-labelledby="weather-title" aria-busy={weather.isFetching}>
     <div className={styles.heading}>
-      <div><p className={styles.eyebrow}>Your forecast</p><h2 id="weather-title">Weather in {selection.location.place.label}</h2></div>
+      <div><p className={styles.eyebrow}>Your forecast</p><h2 id="weather-title" tabIndex={-1}>Weather in {selection.location.place.label}</h2></div>
       <div className={styles.controls}>
         <div role="group" aria-label="Weather units" className={styles.units}>
           <button type="button" aria-pressed={units === 'imperial'} onClick={() => changeUnits('imperial')}>°F</button>

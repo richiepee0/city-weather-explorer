@@ -8,7 +8,7 @@ Work is tracked in Jira. The initial foundation was delivered under **SCRUM-8**;
 
 The React shell connects to a same-origin Cloudflare Worker at `/api/health`. The interface reports service availability and allows a manual retry. Unknown API routes return JSON errors rather than the SPA's HTML.
 
-The application supports US city/ZIP search, location selection, and an Open-Meteo weather view with current conditions, the next 24 hours and a seven-day outlook. Provider access uses shared request budgets and runtime configuration. The default/production build keeps provider access disabled and needs no Geoapify key or Cloudflare account to run locally. Browser geolocation, nearby-city comparisons and attractions remain later work. The selected-weather implementation and its deployment gates are documented in [docs/weather.md](docs/weather.md).
+The application supports US city/ZIP search, location selection, an Open-Meteo weather view with current conditions, the next 24 hours and a seven-day outlook, and nearby-city comparisons. Provider access uses shared request budgets and runtime configuration. The default/production build keeps provider access disabled and needs no Geoapify key or Cloudflare account to run locally. Browser geolocation and attractions remain later work. See [selected weather](docs/weather.md) and [nearby-city comparisons](docs/nearby.md) for contracts and validation gates.
 
 ## Prerequisites
 
@@ -114,14 +114,14 @@ All application geocoding runs inside a SQLite-backed `GeoapifyBudget` Durable O
 
 | Control | Application policy |
 | --- | --- |
-| Daily cap | 100 outbound geocoding attempts per UTC calendar day, shared across callers |
+| Daily cap | 100 outbound Geoapify geocoding/discovery attempts per UTC calendar day, shared across callers |
 | Pacing | At least one second between starts; at most one request in flight |
 | Charging | Reserve before calling Geoapify; errors/timeouts still count; no automatic retries |
 | Provider 429 | Persist the provider's bounded `Retry-After` as a shared cooldown |
 | Persistence | Day, count, next allowed timestamp only; no IPs, searches, coordinates, or keys |
 | Rejected work | Invalid input, signed-option selection, and denied reservations use no provider allowance |
 
-These conservative constants are application policy, **not verified Geoapify plan limits or an account-wide credit/spending guarantee**. Other applications, API keys, dashboards, or future Geoapify endpoints bypassing this object are not counted. Confirm the project's actual plan, other usage, and endpoint credit costs before enabling traffic or changing the limits. Only geocoding search/reverse are coordinated here.
+These conservative constants are application policy, **not verified Geoapify plan limits or an account-wide credit/spending guarantee**. Other applications, API keys, dashboards, or endpoints bypassing this object are not counted. The owner confirmed this free project is dedicated to the app. SCRUM-13 extends the same unchanged 100-attempt allowance to twenty-result Places pages and canonical-city reverse lookups; see [discovery accounting](docs/nearby.md). Provider-account reconciliation remains a release check.
 
 The shared namespace was provisioned by deploying PR #7 to the preview Worker with traffic disabled, before retrying the dependent default Worker deployment. For a fresh account, bootstrap the host with its flag disabled first, then enable it after validation. The budget uses the preview Worker's runtime API key and feature flag; enabling another caller alone cannot enable this host. Keep the object name, host Worker, export name and storage intact across deployments to retain counters. The unused default Worker's class export does not create a separate allowance for requests, because both bindings explicitly target the preview host. Moving the coordinator to a dedicated production host needs a planned migration before a production release. Branch previews also intentionally share this budget; synthetic tests override the binding and never use the deployed object.
 
@@ -139,5 +139,9 @@ The owner confirmed that Geoapify uses the Free plan and is dedicated to this ap
 
 The Word planning documents and wireframes remain review references in Jira. Planning attachments are excluded from Git; Jira records their acceptance and work status. `docs/planning/README.md` describes the remaining validation gates.
 
-Merge changes through reviewed pull requests after checks pass. CPU/quota profiling remains in progress under SCRUM-9. The location API (SCRUM-10) and city/ZIP search interface (SCRUM-11) are merged and their basic live preview search/selection journeys are validated. Selected weather is implemented for review; its deployed acceptance, canonical city normalization, nearby cities, attractions, broader live coverage and production release remain pending. No paid-plan change is included.
+### Nearby comparisons (SCRUM-13)
+
+`POST /api/nearby-cities` verifies the selected origin, normalizes bounded Places candidates to city-level identities, excludes the selected city/duplicates and returns up to five distance-sorted selections within 30 miles. Independent current-only weather cards share the unit preference and support city switching. [SCRUM-13](https://richiepee0.atlassian.net/jira/browse/SCRUM-13) and [the implementation notes](docs/nearby.md) record limits and pending live acceptance.
+
+Merge changes through reviewed pull requests after checks pass. CPU/quota profiling remains in progress under SCRUM-9. The location API (SCRUM-10), city/ZIP search interface (SCRUM-11) and selected weather (SCRUM-12, PR #9) are merged. The owner reported the weather deployment and live test looked good on December 21, 2026; broader release profiling/coverage checks remain separate. Nearby-city implementation is for review; its deployed acceptance, attractions, broader live coverage and production release remain pending. No paid-plan change is included.
 
