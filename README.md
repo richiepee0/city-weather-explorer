@@ -106,14 +106,32 @@ Options last 24 hours. Origin descriptors last two hours. A validly signed origi
 
 Provider access uses only fixed HTTPS Geoapify geocoding paths, `redirect: manual` with every 3xx rejected, a five-second fetch/body budget, a 512 KiB streamed response cap, and at most five records. The pinned runtime requires a compatibility flag for `redirect: error`; manual rejection avoids that dependency. There are no automatic retries; `429` responses include bounded `Retry-After` guidance. No caller-controlled provider URL, public proxy, persistent location cache, or raw upstream error is exposed.
 
-`UPSTREAM_LOOKUPS_ENABLED` is `false` in both builds. Do not enable public provider traffic until SCRUM-9's runtime/accounting gates and account-wide pacing are resolved. Missing secrets or limiter configuration fails closed. `LOCATION_RATE_LIMITER` applies an approximate coarse limit of ten incoming requests per minute to a minute-scoped HMAC identifier derived transiently from the trusted edge IP header. Shared-network visitors can share this allowance. This per-location binding is not a strict global provider quota. Namespace IDs `31010010` (preview) and `31010011` (default) are reserved in this config; confirm they do not collide with other account limiters before deployment. No account-wide outbound coordinator is provisioned here.
+`UPSTREAM_LOOKUPS_ENABLED` is `false` in both builds. Missing secrets, per-client limiter, shared budget, or budget storage fails closed. `LOCATION_RATE_LIMITER` retains the approximate ten incoming requests per minute allowance for a minute-scoped HMAC identifier derived transiently from the trusted edge IP header. Shared-network visitors can share it. Namespace IDs remain `31010010` (preview) and `31010011` (default).
 
-Unit/contract tests use synthetic provider responses and test-only keys; CI spends no provider credits. `npm run test:runtime` runs the built Worker in workerd with controlled provider and limiter fixtures. It covers parsing and standard signing/verification in the actual runtime, not live provider latency or native limiter accuracy. The Windows Miniflare native limiter returned an internal emulator error during this work; a regression verifies that binding failures stop provider access. Verify the native binding on the deployed preview before enabling lookups.
+### Shared geocoding budget
 
-Before enabling the feature, configure separate preview secrets, reconcile bounded live provider usage, test real city/ZIP/reverse coverage and timing, and verify deployed logging settings. This branch does not add the search interface or claim live-provider acceptance.
+All application geocoding runs inside a SQLite-backed `GeoapifyBudget` Durable Object, after a transactional reservation. Both builds deliberately bind `GEOAPIFY_BUDGET` to the **deployed `city-weather-explorer-preview` Worker** and use the fixed object name `geoapify-geocoding-v1`. This named cross-Worker binding shares the same allowance; using separate `ctx.exports` namespaces would split it. See [Cloudflare binding configuration](https://developers.cloudflare.com/cf/projects/cloudflare-config/) and [transactional Durable Object storage](https://developers.cloudflare.com/durable-objects/api/sqlite-storage-api/).
+
+| Control | Application policy |
+| --- | --- |
+| Daily cap | 100 outbound geocoding attempts per UTC calendar day, shared across callers |
+| Pacing | At least one second between starts; at most one request in flight |
+| Charging | Reserve before calling Geoapify; errors/timeouts still count; no automatic retries |
+| Provider 429 | Persist the provider's bounded `Retry-After` as a shared cooldown |
+| Persistence | Day, count, next allowed timestamp only; no IPs, searches, coordinates, or keys |
+| Rejected work | Invalid input, signed-option selection, and denied reservations use no provider allowance |
+
+These conservative constants are application policy, **not verified Geoapify plan limits or an account-wide credit/spending guarantee**. Other applications, API keys, dashboards, or future Geoapify endpoints bypassing this object are not counted. Confirm the project's actual plan, other usage, and endpoint credit costs before enabling traffic or changing the limits. Only geocoding search/reverse are coordinated here.
+
+Deploy the preview Worker first with traffic still disabled, so its Durable Object namespace exists before any default/production Worker refers to it. The budget uses the preview Worker's runtime API key and feature flag; enabling another caller alone cannot enable this host. Keep the object name, host Worker, export name and storage intact across deployments to retain counters. The unused default Worker's class export does not create a separate allowance for requests, because both bindings explicitly target the preview host. Moving the coordinator to a dedicated production host needs a planned migration before a production release. Branch previews also intentionally share this budget; synthetic tests override the binding and never use the deployed object.
+
+Unit/contract tests use synthetic provider responses and test-only keys; CI spends no provider credits. They cover concurrent requests, durable pacing/daily limits, UTC rollover, failure accounting, and closed behavior when accounting is unavailable. `npm run test:runtime` runs built Workers in workerd with real cross-Worker Durable Object RPC and SQLite, intercepting all outbound provider traffic. It verifies shared pacing across visitors and that a provider cooldown survives a full runtime restart. It also covers parsing and standard signing/verification, not live latency or native limiter accuracy. Verify the native limiter binding on the deployed preview before enabling lookups.
+
+Before enabling the feature, verify runtime secrets and bindings, confirm the provider allowance and other project usage, and review deployed logging settings. Then enable preview only for a bounded live check of Newark, `07102`, selection, reverse coverage, timing, and provider usage reconciliation. The SCRUM-11 search interface is merged; live-provider acceptance remains pending. This budget change does not enable or deploy live traffic.
 
 ## Planning and follow-up
 
 The Word planning documents and wireframes remain review references in Jira. Planning attachments are excluded from Git; Jira records their acceptance and work status. `docs/planning/README.md` describes the remaining validation gates.
 
-Merge changes through reviewed pull requests after checks pass. Preview hosting and CPU/quota profiling are in progress under SCRUM-9. Location API implementation is tracked by SCRUM-10; interactive search/weather, canonical city normalization, and production release remain subsequent tasks. No paid-plan change or provider-enabled deployment is included in SCRUM-10.
+Merge changes through reviewed pull requests after checks pass. Preview hosting and CPU/quota profiling are in progress under SCRUM-9. The location API (SCRUM-10) and city/ZIP search interface (SCRUM-11) are merged; live validation, weather, canonical city normalization, and production release remain pending. This shared-budget change includes no paid-plan change or provider-enabled deployment.
+

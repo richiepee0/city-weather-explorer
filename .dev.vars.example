@@ -1,7 +1,9 @@
 # The foundation and /api/health require no credentials.
 # Add real values only when implementing authenticated provider routes.
 # Copy to .dev.vars locally; never commit that file.
-# Leave disabled until pacing and the coarse LOCATION_RATE_LIMITER binding are configured.
+# Leave disabled until the shared Durable Object and per-client limiter are configured.
+# Local tests use an isolated object and intercepted provider; never point tests at the deployed budget.
 UPSTREAM_LOOKUPS_ENABLED=false
 GEOAPIFY_API_KEY=replace-with-your-project-key
 LOCATION_SIGNING_SECRET=replace-with-a-random-secret-of-at-least-32-bytes
+

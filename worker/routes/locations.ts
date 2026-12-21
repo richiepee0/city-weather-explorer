@@ -1,6 +1,6 @@
 import { locationSearchRequestSchema, locationResolveRequestSchema, type LocationOrigin } from '../../shared/contracts/location'
 import { ApiFault, faultResponse, privateHeaders, readLimitedJson } from '../http'
-import { Geoapify } from '../providers/geoapify'
+import { SharedGeoapify, type BudgetNamespace } from '../providers/geoapify-budget'
 import { hasSigningSecret, LocationReferences } from '../security/location-references'
 
 // Optional until the feature is enabled. Missing runtime configuration always fails closed.
@@ -8,6 +8,7 @@ export interface LocationEnv {
   GEOAPIFY_API_KEY?: string
   LOCATION_SIGNING_SECRET?: string
   UPSTREAM_LOOKUPS_ENABLED?: string
+  GEOAPIFY_BUDGET?: BudgetNamespace
   LOCATION_RATE_LIMITER?: { limit(input: { key: string }): Promise<{ success: boolean }> }
 }
 const paths = new Set(['/api/locations/search', '/api/locations/resolve'])
@@ -61,7 +62,7 @@ export async function handleLocations(request: Request, env: LocationEnv): Promi
     }
     await checkClientBudget(request, env, env.LOCATION_SIGNING_SECRET)
     const references = new LocationReferences(env.LOCATION_SIGNING_SECRET)
-    const provider = new Geoapify(env.GEOAPIFY_API_KEY)
+    const provider = new SharedGeoapify(env.GEOAPIFY_BUDGET)
     if (search?.success) {
       const result = await provider.search(search.data)
       const options = await Promise.all(result.places.map(async place => {
@@ -95,3 +96,4 @@ export async function handleLocations(request: Request, env: LocationEnv): Promi
       expiresAt: new Date(signed.expiresAt * 1000).toISOString(), meta: metadata(requestId, partial, origin.retrievedAt) }, { headers: privateHeaders })
   } catch (error) { return faultResponse(error, requestId) }
 }
+

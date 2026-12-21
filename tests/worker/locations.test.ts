@@ -4,9 +4,24 @@ import { locationSearchResponseSchema, locationResolveResponseSchema } from '../
 import { LocationReferences } from '../../worker/security/location-references'
 import type { LocationEnv } from '../../worker/routes/locations'
 import { providerPlace, testSecret, testApiKey, testOrigin } from './location-fixtures'
+import { Geoapify } from '../../worker/providers/geoapify'
+import { ApiFault } from '../../worker/http'
+import { GEOAPIFY_BUDGET_NAME, type BudgetReply } from '../../worker/providers/geoapify-budget'
 
 const assets = { fetch: vi.fn() }
 const env = (): LocationEnv => ({ UPSTREAM_LOOKUPS_ENABLED: 'true', GEOAPIFY_API_KEY: testApiKey,
+  GEOAPIFY_BUDGET: { getByName: name => {
+    expect(name).toBe(GEOAPIFY_BUDGET_NAME)
+    const provider = new Geoapify(testApiKey)
+    const reply = async (call: () => ReturnType<Geoapify['search']>): Promise<BudgetReply> => {
+      try { return { ok: true, result: await call() } }
+      catch (error) {
+        if (!(error instanceof ApiFault)) throw error
+        return { ok: false, status: error.status, code: error.code, message: error.message, retryAfterSeconds: error.retryAfterSeconds }
+      }
+    }
+    return { search: input => reply(() => provider.search(input)), reverse: coordinates => reply(() => provider.reverse(coordinates)) }
+  } },
   LOCATION_SIGNING_SECRET: testSecret, LOCATION_RATE_LIMITER: { limit: vi.fn().mockResolvedValue({ success: true }) } })
 const post = (route: string, body: unknown, headers: Record<string, string> = {}) => new Request(`https://example.test/api/locations/${route}`, {
   method: 'POST', headers: { 'Content-Type': 'application/json', Origin: 'https://example.test', ...headers }, body: JSON.stringify(body),
@@ -115,7 +130,7 @@ describe('location request boundary', () => {
     expect(response.status).toBe(503)
     expect(fetch).not.toHaveBeenCalled()
   })
-  it.each(['GEOAPIFY_API_KEY', 'LOCATION_SIGNING_SECRET', 'LOCATION_RATE_LIMITER'] as const)('fails closed with missing %s', async key => {
+  it.each(['GEOAPIFY_API_KEY', 'LOCATION_SIGNING_SECRET', 'LOCATION_RATE_LIMITER', 'GEOAPIFY_BUDGET'] as const)('fails closed with missing %s', async key => {
     vi.stubGlobal('fetch', vi.fn())
     const settings = env(); delete settings[key]
     const response = await handleRequest(post('search', { type: 'city', query: 'Newark' }), assets, settings)
@@ -137,6 +152,23 @@ describe('location request boundary', () => {
     const response = await handleRequest(post('search', { type: 'city', query: 'Newark' }), assets,
       { ...env(), LOCATION_RATE_LIMITER: { limit: vi.fn().mockRejectedValue(new Error('binding unavailable')) } })
     expect(response.status).toBe(503)
+    expect(fetch).not.toHaveBeenCalled()
+  })
+  it('fails closed when the shared budget cannot be reached', async () => {
+    vi.stubGlobal('fetch', vi.fn())
+    const settings = env()
+    settings.GEOAPIFY_BUDGET = { getByName: () => { throw new Error('Budget unavailable') } }
+    const response = await handleRequest(post('search', { type: 'city', query: 'Newark' }), assets, settings)
+    expect(response.status).toBe(503)
+    expect(fetch).not.toHaveBeenCalled()
+  })
+  it('preserves shared quota Retry-After without an outbound request', async () => {
+    vi.stubGlobal('fetch', vi.fn())
+    const limited = vi.fn().mockResolvedValue({ ok: false, status: 429, code: 'RATE_LIMITED', message: 'Daily allowance reached.', retryAfterSeconds: 3600 })
+    const response = await handleRequest(post('search', { type: 'city', query: 'Newark' }), assets,
+      { ...env(), GEOAPIFY_BUDGET: { getByName: () => ({ search: limited, reverse: limited }) } })
+    expect(response.status).toBe(429)
+    expect(response.headers.get('Retry-After')).toBe('3600')
     expect(fetch).not.toHaveBeenCalled()
   })
   it.each<Record<string, string>>([{ Origin: 'https://other.test' }, { 'Sec-Fetch-Site': 'cross-site' }])('rejects cross-origin browser requests', async headers => {
@@ -163,3 +195,4 @@ describe('location request boundary', () => {
     expect(log).not.toHaveBeenCalled(); expect(errorLog).not.toHaveBeenCalled()
   })
 })
+
