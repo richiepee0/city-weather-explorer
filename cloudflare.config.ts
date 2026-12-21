@@ -22,7 +22,9 @@ export default defineConfig(({ mode }) => ({
       // Separate approximate counters per environment, not an account-wide Geoapify quota.
       LOCATION_RATE_LIMITER: bindings.rateLimit({
         namespace: mode === 'preview' ? '31010010' : '31010011',
-        simple: { limit: 10, period: 60 },
+        // Initial dashboard: up to nine incoming requests; each city switch up
+        // to seven more. Outbound daily caps/pacing remain independently enforced.
+        simple: { limit: 30, period: 60 },
       }),
     },
     assets: {
