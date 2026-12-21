@@ -4,12 +4,16 @@ import { resolvedFixture, weatherFixture } from '../worker/weather-fixtures'
 test('selected city displays weather, unit conversion and refresh recovery on a narrow screen', async ({ page }) => {
   const selection = resolvedFixture()
   let calls = 0
+  let failRefresh = false
   await page.route('**/api/locations/search', route => route.fulfill({ json: {
     options: [{ reference: 'fixture-option', origin: selection.location }], meta: selection.meta,
   } }))
   await page.route('**/api/locations/resolve', route => route.fulfill({ json: selection }))
-  await page.route('**/api/weather', route => ++calls === 1 ? route.fulfill({ json: weatherFixture(Date.now()) })
-    : route.fulfill({ status: 502, json: { error: { code: 'PROVIDER_UNAVAILABLE', message: 'Weather is temporarily unavailable.' } } }))
+  await page.route('**/api/weather', route => {
+    calls++
+    return failRefresh ? route.fulfill({ status: 502, json: { error: { code: 'PROVIDER_UNAVAILABLE', message: 'Weather is temporarily unavailable.' } } })
+      : route.fulfill({ json: weatherFixture(Date.now()) })
+  })
   await page.setViewportSize({ width: 320, height: 800 })
   await page.goto('/')
   await page.getByRole('textbox', { name: 'Find your city' }).fill('Newark')
@@ -19,10 +23,13 @@ test('selected city displays weather, unit conversion and refresh recovery on a 
   await expect(page.getByText('11 mph', { exact: true })).toBeVisible()
   await expect(page.getByRole('heading', { name: 'Next 24 hours' })).toBeVisible()
   await expect(page.getByRole('heading', { name: 'Seven-day outlook' })).toBeVisible()
+  const loadedCalls = calls
+  expect(loadedCalls).toBe(1)
   await page.getByRole('button', { name: '°C', exact: true }).click()
   await expect(page.getByText('18 km/h', { exact: true })).toBeVisible()
-  expect(calls).toBe(1)
+  expect(calls).toBe(loadedCalls)
   expect(await page.evaluate(() => document.documentElement.scrollWidth <= window.innerWidth)).toBe(true)
+  failRefresh = true
   await page.getByRole('button', { name: 'Refresh weather' }).click()
   await expect(page.getByRole('alert')).toContainText('Showing previously retrieved weather')
   await expect(page.getByText('18 km/h', { exact: true })).toBeVisible()

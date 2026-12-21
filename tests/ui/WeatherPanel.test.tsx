@@ -1,4 +1,5 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
+import { StrictMode } from 'react'
 import { render, screen, within } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
 import { QueryClientProvider, type QueryClient } from '@tanstack/react-query'
@@ -15,8 +16,16 @@ function setup(selection = resolvedFixture()) {
   return { ...render(view(selection)), view, client }
 }
 beforeEach(() => localStorage.clear())
-afterEach(() => { clients.splice(0).forEach(client => client.clear()); vi.restoreAllMocks() })
+afterEach(() => { clients.splice(0).forEach(client => client.clear()); vi.restoreAllMocks(); vi.unstubAllGlobals() })
 describe('weather interface', () => {
+  it('does not dispatch an obsolete request during a StrictMode development remount', async () => {
+    const client = createQueryClient(); clients.push(client)
+    const fetcher = vi.fn().mockImplementation(() => Promise.resolve(Response.json(weatherFixture())))
+    vi.stubGlobal('fetch', fetcher)
+    render(<StrictMode><QueryClientProvider client={client}><WeatherPanel selection={resolvedFixture()} /></QueryClientProvider></StrictMode>)
+    expect(await screen.findByText('11 mph')).toBeInTheDocument()
+    expect(fetcher).toHaveBeenCalledTimes(1)
+  })
   it('renders current measurements, 24 hourly slots, seven local days, timestamps and attribution', async () => {
     server.use(http.post('*/api/weather', () => HttpResponse.json(weatherFixture())))
     setup()

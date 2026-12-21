@@ -14,6 +14,10 @@ export function useWeather(selection: LocationResolveResponse) {
     queryKey: ['weather', identity, 'full'],
     queryFn: async ({ signal }) => {
       if (cooldown.current && cooldown.current.retryAt > Date.now()) throw cooldown.current
+      // Let a cancelled mount settle before spending a provider request. In
+      // development StrictMode can unsubscribe/resubscribe in the same turn.
+      await Promise.resolve()
+      signal.throwIfAborted()
       try {
         const result = await loadWeather(reference.current, signal)
         reference.current = result.selection
