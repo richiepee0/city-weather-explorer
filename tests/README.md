@@ -7,5 +7,7 @@
 
 `worker/geoapify-budget.test.ts` uses a controlled clock and transactional storage fixture to verify the daily cap, UTC rollover, concurrency, failure accounting, and fail-closed behavior. `npm run test:runtime` requires `npm run build` first. Neither test layer spends real Geoapify credits.
 
+Weather contracts cover validated origins/scopes, bounded provider parsing, partial sections, failure accounting and renewal. Calendar fixtures cover Eastern/Pacific dates and 23/25-hour DST days. Interface tests cover unit conversion/storage failure, late-response cancellation, stale retention, visible-only refreshes and Retry-After. The built runtime also exercises weather RPC, independent weather accounting and cooldown persistence; the narrow-screen browser journey uses intercepted location/weather responses, never live provider quotas.
+
 Run `npm test` for contracts/UI and `npm run test:e2e` for browser smoke tests. CI uses Node from `.node-version`. Add behavior-based fixtures and journeys alongside future features; do not add empty tests to satisfy tooling.
 

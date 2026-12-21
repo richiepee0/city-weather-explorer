@@ -2,6 +2,7 @@ import { locationSearchRequestSchema, locationResolveRequestSchema, type Locatio
 import { ApiFault, faultResponse, privateHeaders, readLimitedJson } from '../http'
 import { SharedGeoapify, type BudgetNamespace } from '../providers/geoapify-budget'
 import { hasSigningSecret, LocationReferences } from '../security/location-references'
+import { checkClientBudget } from '../security/client-budget'
 
 // Optional until the feature is enabled. Missing runtime configuration always fails closed.
 export interface LocationEnv {
@@ -15,19 +16,6 @@ const paths = new Set(['/api/locations/search', '/api/locations/resolve'])
 function metadata(requestId: string, partial: boolean, retrievedAt: string) {
   return { requestId, retrievedAt, partial,
     source: { name: 'Geoapify', url: 'https://www.geoapify.com/', attribution: 'Powered by Geoapify | © OpenStreetMap contributors' } }
-}
-async function checkClientBudget(request: Request, env: LocationEnv, secret: string) {
-  if (!env.LOCATION_RATE_LIMITER) throw new ApiFault(503, 'SERVICE_UNAVAILABLE', 'Location request limits are not configured.')
-  // The trusted edge header is read transiently; no raw IP or body is logged or persisted.
-  // Shared network users can share this coarse limit. It is not an account-wide provider cap.
-  const client = request.headers.get('CF-Connecting-IP') ?? 'local-development'
-  const key = await crypto.subtle.importKey('raw', new TextEncoder().encode(secret), { name: 'HMAC', hash: 'SHA-256' }, false, ['sign'])
-  const bucket = Math.floor(Date.now() / 60_000)
-  const digest = await crypto.subtle.sign('HMAC', key, new TextEncoder().encode(`location-budget:${bucket}:${client}`))
-  const identifier = Array.from(new Uint8Array(digest), byte => byte.toString(16).padStart(2, '0')).join('')
-  if (!(await env.LOCATION_RATE_LIMITER.limit({ key: identifier })).success) {
-    throw new ApiFault(429, 'RATE_LIMITED', 'Too many location requests. Please wait before retrying.', 60)
-  }
 }
 export async function handleLocations(request: Request, env: LocationEnv): Promise<Response | null> {
   const url = new URL(request.url)

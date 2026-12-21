@@ -8,7 +8,7 @@ Work is tracked in Jira. The initial foundation was delivered under **SCRUM-8**;
 
 The React shell connects to a same-origin Cloudflare Worker at `/api/health`. The interface reports service availability and allows a manual retry. Unknown API routes return JSON errors rather than the SPA's HTML.
 
-The live preview supports US city/ZIP search and location selection. Its provider access uses the shared request budget and runtime secrets. The default/production build keeps provider access disabled and needs no Geoapify key or Cloudflare account to run locally. Browser geolocation, weather data, nearby-city comparisons, and attractions remain later work.
+The application supports US city/ZIP search, location selection, and an Open-Meteo weather view with current conditions, the next 24 hours and a seven-day outlook. Provider access uses shared request budgets and runtime configuration. The default/production build keeps provider access disabled and needs no Geoapify key or Cloudflare account to run locally. Browser geolocation, nearby-city comparisons and attractions remain later work. The selected-weather implementation and its deployment gates are documented in [docs/weather.md](docs/weather.md).
 
 ## Prerequisites
 
@@ -133,7 +133,11 @@ The owner confirmed that Geoapify uses the Free plan and is dedicated to this ap
 
 ## Planning and follow-up
 
+### Selected weather (B06/B07; Jira key pending)
+
+`POST /api/weather` verifies an origin descriptor and returns canonical current/full-scope weather with no-store responses. The weather view converts °F/°C and wind units locally, keeps unit preference only, calculates labelled local-calendar daily summaries, pauses refresh while hidden and retains labelled prior data after a failed refresh. A separate weather-only instance of the existing Durable Object caps reserved Open-Meteo attempts at 1,000/day. `WEATHER_LOOKUPS_ENABLED` is true in preview mode and false by default. See [weather contract, budget, tests and ready-to-create Jira story](docs/weather.md). The weather story has not been created in Jira, and deployed weather acceptance is a separate step from local/CI verification.
+
 The Word planning documents and wireframes remain review references in Jira. Planning attachments are excluded from Git; Jira records their acceptance and work status. `docs/planning/README.md` describes the remaining validation gates.
 
-Merge changes through reviewed pull requests after checks pass. CPU/quota profiling remains in progress under SCRUM-9. The location API (SCRUM-10) and city/ZIP search interface (SCRUM-11) are merged and their basic live preview search/selection journeys are validated. Weather, canonical city normalization, broader live coverage, and production release remain pending. No paid-plan change is included.
+Merge changes through reviewed pull requests after checks pass. CPU/quota profiling remains in progress under SCRUM-9. The location API (SCRUM-10) and city/ZIP search interface (SCRUM-11) are merged and their basic live preview search/selection journeys are validated. Selected weather is implemented for review; its deployed acceptance, canonical city normalization, nearby cities, attractions, broader live coverage and production release remain pending. No paid-plan change is included.
 
