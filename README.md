@@ -133,9 +133,9 @@ The owner confirmed that Geoapify uses the Free plan and is dedicated to this ap
 
 ## Planning and follow-up
 
-### Selected weather (B06/B07; Jira key pending)
+### Selected weather (SCRUM-12)
 
-`POST /api/weather` verifies an origin descriptor and returns canonical current/full-scope weather with no-store responses. The weather view converts °F/°C and wind units locally, keeps unit preference only, calculates labelled local-calendar daily summaries, pauses refresh while hidden and retains labelled prior data after a failed refresh. A separate weather-only instance of the existing Durable Object caps reserved Open-Meteo attempts at 1,000/day. `WEATHER_LOOKUPS_ENABLED` is true in preview mode and false by default. See [weather contract, budget, tests and ready-to-create Jira story](docs/weather.md). The weather story has not been created in Jira, and deployed weather acceptance is a separate step from local/CI verification.
+`POST /api/weather` verifies an origin descriptor and returns canonical current/full-scope weather with no-store responses. The weather view converts °F/°C and wind units locally, keeps unit preference only, calculates labelled local-calendar daily summaries, pauses refresh while hidden and retains labelled prior data after a failed refresh. A separate weather-only instance of the existing Durable Object caps reserved Open-Meteo attempts at 1,000/day. `WEATHER_LOOKUPS_ENABLED` is true in preview mode and false by default. See [weather contract, budget, tests and acceptance criteria](docs/weather.md). This work is tracked in [SCRUM-12](https://richiepee0.atlassian.net/jira/browse/SCRUM-12), covering planning references B06/B07. Deployed weather acceptance is a separate step from local/CI verification.
 
 The Word planning documents and wireframes remain review references in Jira. Planning attachments are excluded from Git; Jira records their acceptance and work status. `docs/planning/README.md` describes the remaining validation gates.
 

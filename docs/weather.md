@@ -1,6 +1,6 @@
 # Selected-location weather
 
-This implements backlog references B06 (current conditions and forecasts) and the relevant B07 units/refresh behavior. These references are not Jira issue keys. A weather ticket has not yet been created.
+This implements backlog references B06 (current conditions and forecasts) and the relevant B07 units/refresh behavior. The work is tracked in [SCRUM-12](https://richiepee0.atlassian.net/jira/browse/SCRUM-12); B06/B07 remain planning references.
 
 ## Behavior and contract
 
@@ -38,7 +38,9 @@ Tests cover current/full scopes, shape/unit/size/deadline checks, missing and pa
 
 A bounded standalone Newark provider check confirmed the current response units/Unix timestamp and the extended 216-hour response format. This does not establish deployed weather UI acceptance, nationwide quality, provider latency targets, or free-plan per-request CPU compliance. Those remain deployment/release checks. Nearby weather cards and attractions are not implemented in this change.
 
-## Jira story text ready to create
+## Jira story — SCRUM-12
+
+Tracked in [SCRUM-12](https://richiepee0.atlassian.net/jira/browse/SCRUM-12).
 
 **Title:** Display current weather and forecasts for the selected US location
 
