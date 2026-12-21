@@ -52,6 +52,26 @@ describe('nearby city comparisons', () => {
     expect(await screen.findByRole('alert')).toHaveTextContent('showing the previous city list')
     expect(screen.getByText(/No verified nearby cities/)).toBeInTheDocument(); expect(calls).toBe(2)
   })
+  it('uses newly issued card descriptors after a list refresh while reusing fresh weather data', async () => {
+    let discoveries = 0
+    const descriptors: string[] = []
+    server.use(http.post('*/api/nearby-cities', () => {
+      const data = nearbyFixture(); data.cities = data.cities.slice(0, 1)
+      data.cities[0].selection.descriptor = ++discoveries === 1 ? 'first-card-origin' : 'fresh-card-origin'
+      return HttpResponse.json(data)
+    }), http.post('*/api/weather', async ({ request }) => {
+      descriptors.push((await request.json() as { descriptor: string }).descriptor)
+      const data = weatherFixture(Date.now()); data.scope = 'current'; data.hourly = []
+      return HttpResponse.json(data)
+    }))
+    wrap(<NearbyPanel selection={resolvedFixture()} units="imperial" onSelect={vi.fn()} />)
+    await screen.findByText('50°F', {}, { timeout: 5000 })
+    await userEvent.click(screen.getByRole('button', { name: 'Refresh cities' }))
+    await vi.waitFor(() => expect(screen.getByRole('button', { name: 'Refresh cities' })).not.toBeDisabled())
+    expect(descriptors).toEqual(['first-card-origin'])
+    await userEvent.click(screen.getByRole('button', { name: 'Refresh card' }))
+    await vi.waitFor(() => expect(descriptors).toEqual(['first-card-origin', 'fresh-card-origin']), { timeout: 5000 })
+  })
   it('cancels old discovery and never displays its late result under a new origin', async () => {
     let finish!: () => void, oldSignal: AbortSignal | undefined
     server.use(http.post('*/api/nearby-cities', async ({ request }) => {

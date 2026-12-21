@@ -61,7 +61,7 @@ export function NearbyPanel({ selection, units, onSelect }: { selection: Locatio
       {query.isError && <p role="alert">{query.data ? 'Refresh failed; showing the previous city list. ' : ''}{query.error.message}</p>}
       {query.data?.meta.coverageLimited && <p className={styles.note}>Results come from a bounded search and may omit nearby cities.{query.data.meta.partial ? ' Some candidates could not be checked.' : ''}</p>}
       {query.data && !query.data.cities.length && <p>No verified nearby cities were available in these results. Try another city or refresh later.</p>}</div>
-    {query.data && <ul className={styles.list}>{query.data.cities.map(city => <CityCard key={city.selection.location.place.id} city={city} units={units} onSelect={onSelect} />)}</ul>}
+    {query.data && <ul className={styles.list}>{query.data.cities.map(city => <CityCard key={city.selection.descriptor} city={city} units={units} onSelect={onSelect} />)}</ul>}
     <p className={styles.note}>Places by <a href="https://www.geoapify.com/" target="_blank" rel="noreferrer">Geoapify</a> · <a href="https://www.openstreetmap.org/copyright" target="_blank" rel="noreferrer">© OpenStreetMap contributors</a>. Weather by <a href="https://open-meteo.com/" target="_blank" rel="noreferrer">Open-Meteo</a> · <a href="https://creativecommons.org/licenses/by/4.0/" target="_blank" rel="noreferrer">CC BY 4.0</a>.</p>
   </aside>
 }
