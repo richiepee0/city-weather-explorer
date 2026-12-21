@@ -1,6 +1,7 @@
-import { useState, type FormEvent } from 'react'
-import { locationResolveResponseSchema, locationSearchResponseSchema, type LocationOrigin } from '../../shared/contracts/location'
+import { useEffect, useRef, useState, type FormEvent } from 'react'
+import { locationResolveResponseSchema, locationSearchResponseSchema, type LocationOrigin, type LocationResolveResponse } from '../../shared/contracts/location'
 import { ServiceStatus } from '../components/ServiceStatus'
+import { WeatherPanel } from '../features/weather/WeatherPanel'
 import styles from './App.module.css'
 
 const features = [
@@ -14,9 +15,12 @@ export default function App() {
   const [busy, setBusy] = useState(false)
   const [error, setError] = useState('')
   const [options, setOptions] = useState<Array<{ reference: string; origin: LocationOrigin }>>([])
-  const [selected, setSelected] = useState<LocationOrigin | null>(null)
+  const [selected, setSelected] = useState<LocationResolveResponse | null>(null)
   const [searched, setSearched] = useState(false)
   const [resolving, setResolving] = useState('')
+  const active = useRef<AbortController | null>(null)
+  const generation = useRef(0)
+  useEffect(() => () => active.current?.abort(), [])
   async function submit(event: FormEvent<HTMLFormElement>) {
     event.preventDefault()
     const value = query.trim()
@@ -25,35 +29,41 @@ export default function App() {
       setError(type === 'zip' ? 'Enter a five-digit US ZIP code.' : 'Enter at least two letters for a city.')
       return
     }
-    setBusy(true); setError(''); setOptions([]); setSelected(null); setSearched(false)
+    active.current?.abort(); const controller = new AbortController(); active.current = controller
+    const requestGeneration = ++generation.current
+    setBusy(true); setResolving(''); setError(''); setOptions([]); setSelected(null); setSearched(false)
     try {
       const response = await fetch('/api/locations/search', {
         method: 'POST', headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({ type, query: value }),
+        signal: controller.signal,
       })
       if (!response.ok) {
         const payload = await response.json().catch(() => null) as { error?: { message?: string } } | null
         throw new Error(response.status === 503 ? 'Live location search is not enabled in this environment yet.' : payload?.error?.message ?? 'Search failed. Please try again.')
       }
       const result = locationSearchResponseSchema.parse(await response.json())
-      setOptions(result.options); setSearched(true)
+      if (requestGeneration === generation.current) { setOptions(result.options); setSearched(true) }
     } catch (cause) {
-      setError(cause instanceof Error ? cause.message : 'Search failed. Please try again.')
-    } finally { setBusy(false) }
+      if (!controller.signal.aborted && requestGeneration === generation.current) setError(cause instanceof Error ? cause.message : 'Search failed. Please try again.')
+    } finally { if (requestGeneration === generation.current) setBusy(false) }
   }
   async function selectLocation(reference: string) {
+    active.current?.abort(); const controller = new AbortController(); active.current = controller
+    const requestGeneration = ++generation.current
     setResolving(reference); setError('')
     try {
       const response = await fetch('/api/locations/resolve', {
         method: 'POST', headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({ source: 'option', optionRef: reference }),
+        signal: controller.signal,
       })
       if (!response.ok) throw new Error('Could not select that location. Please search again.')
       const result = locationResolveResponseSchema.parse(await response.json())
-      setSelected(result.location); setOptions([])
+      if (requestGeneration === generation.current) { setSelected(result); setOptions([]) }
     } catch (cause) {
-      setError(cause instanceof Error ? cause.message : 'Could not select location.')
-    } finally { setResolving('') }
+      if (!controller.signal.aborted && requestGeneration === generation.current) setError(cause instanceof Error ? cause.message : 'Could not select location.')
+    } finally { if (requestGeneration === generation.current) setResolving('') }
   }
   return (
     <div className={styles.page}>
@@ -67,7 +77,7 @@ export default function App() {
       </header>
 
       <main id="main" tabIndex={-1}>
-        <section className={styles.hero} aria-labelledby="hero-title">
+        <section className={`${styles.hero} ${selected ? styles.heroSelected : ''}`} aria-labelledby="hero-title">
           <p className={styles.eyebrow}>A little weather. A little wonder.</p>
           <h1 id="hero-title">Your city.{' '}<br /><span>Your day.</span></h1>
           <p className={styles.intro}>From checking the forecast to finding your next favorite place. A new way to explore is taking shape.</p>
@@ -79,6 +89,7 @@ export default function App() {
               <button type="submit" disabled={busy || !!resolving}>{busy ? 'Searching…' : 'Search'}</button>
             </div>
             <p className={styles.searchHint}>Search by US city name or five-digit ZIP code.</p>
+            <p className={styles.searchHint}>Location data by <a href="https://www.geoapify.com/" target="_blank" rel="noreferrer">Geoapify</a> · <a href="https://www.openstreetmap.org/copyright" target="_blank" rel="noreferrer">© OpenStreetMap contributors</a>.</p>
           </form>
           <div className={styles.searchFeedback} aria-live="polite">
             {error && <p role="alert">{error}</p>}
@@ -88,11 +99,11 @@ export default function App() {
               <ul>{options.map(option => <li key={option.reference}><button type="button" disabled={!!resolving}
                 onClick={() => void selectLocation(option.reference)}>{option.origin.place.label}
                 {resolving === option.reference ? ' — Selecting…' : ' →'}</button></li>)}</ul></div>}
-            {selected && <div className={styles.selection}><strong>{selected.place.label}</strong>
-              <p>Location selected. Weather and nearby attractions will be added in upcoming stories.</p></div>}
+            {selected && <p className={styles.selectedLabel}>Selected: <strong>{selected.location.place.label}</strong></p>}
           </div>
           <div className={styles.orbit} aria-hidden="true"><span /></div>
         </section>
+        {selected && <WeatherPanel key={selected.descriptor} selection={selected} />}
 
         <section className={styles.features} aria-labelledby="features-title">
           <div className={styles.sectionHeading}>
@@ -100,7 +111,7 @@ export default function App() {
             <p>Weather and local discovery, together.</p>
           </div>
           <div className={styles.grid}>
-            {features.map((feature) => (
+            {features.filter(feature => !selected || feature.id !== 'weather').map((feature) => (
               <article className={styles.feature} key={feature.id} id={feature.id}>
                 <span className={styles.number}>{feature.number}</span>
                 <h3>{feature.title}</h3>
@@ -118,3 +129,4 @@ export default function App() {
     </div>
   )
 }
+

@@ -1,5 +1,6 @@
 import type { ApiErrorResponse, HealthResponse } from '../shared/contracts'
 import { handleLocations, type LocationEnv } from './routes/locations'
+import { handleWeather, type WeatherEnv } from './routes/weather'
 
 const apiHeaders = {
   'Content-Type': 'application/json; charset=utf-8',
@@ -16,7 +17,7 @@ export interface AssetService {
   fetch(request: Request): Promise<Response>
 }
 
-export async function handleRequest(request: Request, assets: AssetService, env: LocationEnv = {}): Promise<Response> {
+export async function handleRequest(request: Request, assets: AssetService, env: LocationEnv & WeatherEnv = {}): Promise<Response> {
   const { pathname } = new URL(request.url)
   const isApiPath = pathname === '/api' || pathname.startsWith('/api/')
 
@@ -24,6 +25,8 @@ export async function handleRequest(request: Request, assets: AssetService, env:
 
   const locationResponse = await handleLocations(request, env)
   if (locationResponse) return locationResponse
+  const weatherResponse = await handleWeather(request, env)
+  if (weatherResponse) return weatherResponse
 
   if (pathname !== '/api/health') {
     const response = jsonError(404, 'NOT_FOUND', 'This API route does not exist.')
@@ -44,3 +47,4 @@ export async function handleRequest(request: Request, assets: AssetService, env:
     headers: apiHeaders,
   })
 }
+

@@ -12,9 +12,12 @@ export default defineConfig(({ mode }) => ({
       // Live preview validated with its shared budget and runtime secrets.
       // Keep the default/production build disabled until its release validation.
       UPSTREAM_LOOKUPS_ENABLED: bindings.text(mode === 'preview' ? 'true' : 'false'),
+      WEATHER_LOOKUPS_ENABLED: bindings.text(mode === 'preview' ? 'true' : 'false'),
       // Intentionally share the deployed preview namespace across both builds.
       // Do not use per-preview ctx.exports: that would create independent budgets.
       GEOAPIFY_BUDGET: bindings.durableObject({ worker: 'city-weather-explorer-preview', exportName: 'GeoapifyBudget' }),
+      // A separate fixed-name instance of the deployed coordinator, with weather-only counters.
+      WEATHER_BUDGET: bindings.durableObject({ worker: 'city-weather-explorer-preview', exportName: 'GeoapifyBudget' }),
       // Separate approximate counters per environment, not an account-wide Geoapify quota.
       LOCATION_RATE_LIMITER: bindings.rateLimit({
         namespace: mode === 'preview' ? '31010010' : '31010011',
