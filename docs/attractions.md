@@ -1,6 +1,6 @@
 # Named attractions — SCRUM-14
 
-Tracked in [SCRUM-14](https://richiepee0.atlassian.net/jira/browse/SCRUM-14), implementing planning reference B09 and the relevant B07 unit/freshness behavior. Depends on the merged location/search work (SCRUM-10/SCRUM-11). References FR-08, FR-10 and E2E-09/E2E-10/E2E-12. Weather-based ranking (B10) is implemented separately in [SCRUM-15](recommendations.md); the GPS interface remains later work.
+Tracked in [SCRUM-14](https://richiepee0.atlassian.net/jira/browse/SCRUM-14), implementing planning reference B09 and the relevant B07 unit/freshness behavior. Depends on the merged location/search work (SCRUM-10/SCRUM-11). References FR-08, FR-10 and E2E-09/E2E-10/E2E-12. Weather-based ranking (B10) is implemented separately in [SCRUM-15](recommendations.md); the one-time device-location interface is tracked in [SCRUM-16](device-location.md).
 
 ## Visitor behavior
 

@@ -36,6 +36,10 @@
 .searchRow button { border: 0; border-radius: 0.45rem; padding: 0.85rem 1.1rem; background: var(--color-text); color: white; font: inherit; font-weight: 600; }
 .searchRow button:disabled { opacity: 0.65; }
 .searchHint { margin: 0.7rem 0 0; color: var(--color-muted); font-size: 0.8rem; }
+.deviceControls { display: flex; flex-wrap: wrap; gap: .6rem; margin-top: 1rem; }
+.deviceControls button { padding: .75rem .85rem; border: 1px solid var(--color-border); border-radius: .45rem; background: white; color: var(--color-text); font: inherit; font-size: .85rem; cursor: pointer; }
+.deviceControls button:disabled { opacity: .65; cursor: default; }
+.deviceControls button:focus-visible, .searchRow button:focus-visible { outline: 3px solid var(--color-accent); outline-offset: 3px; }
 .searchFeedback { position: relative; z-index: 2; max-width: 550px; }
 .results, .selection { margin-top: 1rem; padding: 1rem; border: 1px solid var(--color-border); border-radius: 0.75rem; background: var(--color-surface); }
 .results h2 { font-size: 1rem; margin: 0 0 0.7rem; }
