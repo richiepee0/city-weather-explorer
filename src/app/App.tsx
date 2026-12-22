@@ -1,7 +1,8 @@
-import { useEffect, useRef, useState, type FormEvent } from 'react'
+import { useCallback, useEffect, useRef, useState, useSyncExternalStore, type FormEvent } from 'react'
 import { locationResolveResponseSchema, locationSearchResponseSchema, type LocationOrigin, type LocationResolveResponse } from '../../shared/contracts/location'
 import { ServiceStatus } from '../components/ServiceStatus'
 import { LocationDashboard } from '../features/weather/LocationDashboard'
+import { deviceCoordinates, DeviceLocationError, resolveDeviceLocation } from '../features/location/device-location'
 import styles from './App.module.css'
 
 const features = [
@@ -18,11 +19,57 @@ export default function App() {
   const [selected, setSelected] = useState<LocationResolveResponse | null>(null)
   const [searched, setSearched] = useState(false)
   const [resolving, setResolving] = useState('')
+  const [deviceStatus, setDeviceStatus] = useState<'locating' | 'resolving' | null>(null)
+  const [deviceMessage, setDeviceMessage] = useState('')
+  const [deviceRetryAt, setDeviceRetryAt] = useState(0)
+  const devicePending = useRef(false)
+  const deviceFocus = useRef<number | null>(null)
   const active = useRef<AbortController | null>(null)
   const generation = useRef(0)
-  useEffect(() => () => active.current?.abort(), [])
+  useEffect(() => () => { generation.current++; active.current?.abort() }, [])
+  useEffect(() => {
+    const requestGeneration = deviceFocus.current
+    deviceFocus.current = null
+    if (requestGeneration !== null && requestGeneration === generation.current && !active.current?.signal.aborted
+      && selected?.location.kind === 'device') document.getElementById('weather-title')?.focus()
+  }, [selected])
+  const subscribe = useCallback((notify: () => void) => {
+    if (deviceRetryAt <= Date.now()) return () => {}
+    const timer = setTimeout(notify, deviceRetryAt - Date.now() + 10)
+    return () => clearTimeout(timer)
+  }, [deviceRetryAt])
+  const deviceLimited = useSyncExternalStore(subscribe, useCallback(() => deviceRetryAt > Date.now(), [deviceRetryAt]), () => false)
+  function cancelDeviceLocation(announce = true) {
+    if (!devicePending.current && deviceFocus.current === null) return
+    deviceFocus.current = null
+    generation.current++; active.current?.abort(); devicePending.current = false; setDeviceStatus(null)
+    setDeviceMessage(announce ? 'Location request cancelled. Dismiss any browser permission prompt that is still open. You can search by city or ZIP code.' : '')
+  }
+  async function handleDeviceLocation() {
+    if (devicePending.current || deviceLimited || busy || resolving) return
+    active.current?.abort(); const controller = new AbortController(); active.current = controller
+    const requestGeneration = ++generation.current
+    devicePending.current = true; setDeviceStatus('locating'); setDeviceMessage(''); setError(''); setOptions([]); setSearched(false)
+    try {
+      const coordinates = await deviceCoordinates(controller.signal)
+      if (controller.signal.aborted || requestGeneration !== generation.current) return
+      setDeviceStatus('resolving')
+      const result = await resolveDeviceLocation(coordinates, controller.signal)
+      if (controller.signal.aborted || requestGeneration !== generation.current) return
+      deviceFocus.current = requestGeneration
+      setSelected(result)
+    } catch (cause) {
+      if (!controller.signal.aborted && requestGeneration === generation.current) {
+        setError(cause instanceof DeviceLocationError ? cause.message : 'Device location is unavailable. You can search by city or ZIP code instead.')
+        if (cause instanceof DeviceLocationError && cause.retryAt) setDeviceRetryAt(cause.retryAt)
+      }
+    } finally {
+      if (requestGeneration === generation.current) { devicePending.current = false; setDeviceStatus(null) }
+    }
+  }
   async function submit(event: FormEvent<HTMLFormElement>) {
     event.preventDefault()
+    cancelDeviceLocation(false); setDeviceMessage('')
     const value = query.trim()
     const type = /^\d+$/.test(value) ? 'zip' : 'city'
     if (type === 'zip' ? !/^\d{5}$/.test(value) : value.length < 2 || value.length > 100) {
@@ -49,6 +96,7 @@ export default function App() {
     } finally { if (requestGeneration === generation.current) setBusy(false) }
   }
   async function selectLocation(reference: string) {
+    cancelDeviceLocation(false); setDeviceMessage('')
     active.current?.abort(); const controller = new AbortController(); active.current = controller
     const requestGeneration = ++generation.current
     setResolving(reference); setError('')
@@ -84,15 +132,24 @@ export default function App() {
           <form className={styles.searchForm} onSubmit={submit} aria-label="Find a US city or ZIP code">
             <label htmlFor="location-query">Find your city</label>
             <div className={styles.searchRow}>
-              <input id="location-query" value={query} onChange={event => setQuery(event.target.value)}
+              <input id="location-query" value={query} onChange={event => { cancelDeviceLocation(false); setQuery(event.target.value) }}
                 placeholder="Newark, NJ or 07102" maxLength={100} autoComplete="off" />
               <button type="submit" disabled={busy || !!resolving}>{busy ? 'Searching…' : 'Search'}</button>
             </div>
             <p className={styles.searchHint}>Search by US city name or five-digit ZIP code.</p>
+            <div className={styles.deviceControls}>
+              <button type="button" aria-describedby="device-location-help" disabled={busy || !!resolving || !!deviceStatus || deviceLimited}
+                onClick={() => void handleDeviceLocation()}>{deviceStatus === 'locating' ? 'Finding location…' : deviceStatus === 'resolving'
+                  ? 'Confirming location…' : deviceLimited ? 'Location temporarily limited' : 'Use my location'}</button>
+              {deviceStatus && <button type="button" onClick={() => cancelDeviceLocation()}>Cancel location request</button>}
+            </div>
+            <p id="device-location-help" className={styles.searchHint}>With your permission, use your device location once. Geoapify receives it for place searches and Open-Meteo for weather. This app keeps it only in memory for this visit.</p>
             <p className={styles.searchHint}>Location data by <a href="https://www.geoapify.com/" target="_blank" rel="noreferrer">Geoapify</a> · <a href="https://www.openstreetmap.org/copyright" target="_blank" rel="noreferrer">© OpenStreetMap contributors</a>.</p>
           </form>
           <div className={styles.searchFeedback} aria-live="polite">
             {error && <p role="alert">{error}</p>}
+            {deviceStatus && <p>{deviceStatus === 'locating' ? 'Allow location access in your browser to continue, or search by city or ZIP code.' : 'Confirming the place for your device location…'}</p>}
+            {deviceMessage && <p>{deviceMessage}</p>}
             {busy && <p>Finding matching locations…</p>}
             {searched && !options.length && !selected && <p>No matching US locations found. Try another search.</p>}
             {options.length > 0 && <div className={styles.results}><h2>Choose a location</h2>
@@ -100,11 +157,12 @@ export default function App() {
                 onClick={() => void selectLocation(option.reference)}>{option.origin.place.label}
                 {resolving === option.reference ? ' — Selecting…' : ' →'}</button></li>)}</ul></div>}
             {selected && <p className={styles.selectedLabel}>Selected: <strong>{selected.location.place.label}</strong></p>}
+            {selected?.location.kind === 'device' && <p className={styles.searchHint}>Using your device location, which may be approximate. Search by city or ZIP code to choose another place.</p>}
           </div>
           <div className={styles.orbit} aria-hidden="true"><span /></div>
         </section>
         {selected && <LocationDashboard key={selected.descriptor} selection={selected} onSelect={value => {
-          active.current?.abort(); generation.current++; setBusy(false); setResolving(''); setError(''); setOptions([]); setSelected(value)
+          cancelDeviceLocation(false); setDeviceMessage(''); active.current?.abort(); generation.current++; setBusy(false); setResolving(''); setError(''); setOptions([]); setSelected(value)
           requestAnimationFrame(() => document.getElementById('weather-title')?.focus())
         }} />}
 
