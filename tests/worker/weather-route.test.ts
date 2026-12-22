@@ -19,6 +19,20 @@ const post = (body: unknown, headers: Record<string, string> = {}) => new Reques
 const descriptor = async () => (await new LocationReferences(testSecret).issue(testOrigin, 'origin')).reference
 afterEach(() => { vi.useRealTimers(); vi.restoreAllMocks() })
 describe('weather route', () => {
+  it('negotiates hourly feels-like without adding fields to strict legacy hourly responses', async () => {
+    const { settings, lookup } = setup(), data = weatherDataFixture()
+    data.hourly = data.hourly.map(hour => ({ ...hour, feelsLikeC: 8 }))
+    lookup.mockResolvedValue({ ok: true, result: data })
+    const reference = await descriptor()
+    const old = await handleRequest(post({ descriptor: reference, scope: 'full' }), assets, settings)
+    expect((await old.json()).hourly[0]).not.toHaveProperty('feelsLikeC')
+    const enhanced = await handleRequest(post({ descriptor: reference, scope: 'full', hourlyFeelsLike: true }), assets, settings)
+    expect((await enhanced.json()).hourly[0].feelsLikeC).toBe(8)
+    expect(lookup).toHaveBeenLastCalledWith({ coordinates: testOrigin.place.coordinates, timeZone: testOrigin.place.timeZone, scope: 'full', hourlyFeelsLike: true })
+    lookup.mockClear()
+    expect((await handleRequest(post({ descriptor: reference, scope: 'current', hourlyFeelsLike: true }), assets, settings)).status).toBe(400)
+    expect(lookup).not.toHaveBeenCalled()
+  })
   it('verifies a signed origin and sends only verified coordinates, zone and scope to the coordinator', async () => {
     const { settings, lookup } = setup()
     const response = await handleRequest(post({ descriptor: await descriptor(), scope: 'full' }), assets, settings)

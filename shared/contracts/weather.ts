@@ -1,17 +1,18 @@
 import { z } from 'zod'
 import { coordinatesSchema, referenceSchema } from './location'
 
-export const weatherRequestSchema = z.object({ descriptor: referenceSchema, scope: z.enum(['current', 'full']).default('full') }).strict()
+export const weatherRequestSchema = z.object({ descriptor: referenceSchema, scope: z.enum(['current', 'full']).default('full'),
+  hourlyFeelsLike: z.literal(true).optional() }).strict().refine(value => !value.hourlyFeelsLike || value.scope === 'full')
 export const weatherLookupSchema = z.object({ coordinates: coordinatesSchema,
   timeZone: z.string().min(1).max(80).refine(value => {
     try { new Intl.DateTimeFormat('en', { timeZone: value }); return true } catch { return false }
-  }), scope: z.enum(['current', 'full']) }).strict()
+  }), scope: z.enum(['current', 'full']), hourlyFeelsLike: z.literal(true).optional() }).strict()
 const temperature = z.number().min(-120).max(80).nullable()
 const wind = z.number().min(0).max(150).nullable()
 const percentage = z.number().min(0).max(100).nullable()
 const code = z.number().int().min(0).max(999).nullable()
 export const weatherHourSchema = z.object({ time: z.number().int().nonnegative(), temperatureC: temperature,
-  windMs: wind, precipitationChance: percentage, code }).strict()
+  windMs: wind, precipitationChance: percentage, code, feelsLikeC: temperature.optional() }).strict()
 export const weatherDataSchema = z.object({
   scope: z.enum(['current', 'full']), timeZone: weatherLookupSchema.shape.timeZone,
   current: z.object({ time: z.number().int().nonnegative(), temperatureC: temperature, feelsLikeC: temperature,

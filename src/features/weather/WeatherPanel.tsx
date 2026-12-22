@@ -7,8 +7,12 @@ import styles from './WeatherPanel.module.css'
 function readUnits(): Units {
   try { return localStorage.getItem('cwe.units') === 'metric' ? 'metric' : 'imperial' } catch { return 'imperial' }
 }
-export function WeatherPanel({ selection, units: sharedUnits, onUnitsChange }: { selection: LocationResolveResponse; units?: Units; onUnitsChange?: (units: Units) => void }) {
-  const weather = useWeather(selection)
+type WeatherPanelProps = { selection: LocationResolveResponse; units?: Units; onUnitsChange?: (units: Units) => void }
+export function WeatherPanel(props: WeatherPanelProps) {
+  const weather = useWeather(props.selection)
+  return <WeatherView {...props} weather={weather} />
+}
+export function WeatherView({ selection, units: sharedUnits, onUnitsChange, weather }: WeatherPanelProps & { weather: ReturnType<typeof useWeather> }) {
   const [localUnits, setUnits] = useState<Units>(readUnits)
   const units = sharedUnits ?? localUnits
   const data = weather.data

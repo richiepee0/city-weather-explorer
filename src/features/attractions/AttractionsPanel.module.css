@@ -19,5 +19,10 @@
 .warning { padding: .8rem 1rem; border: 1px solid var(--color-border); border-radius: .5rem; }
 .more { margin-bottom: .75rem; }
 .panel .note { font-size: .75rem; }
+.suggestions { padding: 1rem; margin: 1rem 0; border: 1px solid var(--color-border); border-radius: .65rem; }
+.suggestions h3 { margin: 0 0 .5rem; font-size: 1rem; }
+.suggestions p { margin: .45rem 0; }
+.forecastHours { font-weight: 600; }
+.card .setting { font-size: .75rem; font-weight: 600; color: var(--color-text); }
 @media (max-width: 900px) { .grid { grid-template-columns: repeat(2, minmax(0, 1fr)); } }
 @media (max-width: 550px) { .grid { grid-template-columns: minmax(0, 1fr); } }

@@ -1,0 +1,58 @@
+import { expect, test } from '@playwright/test'
+import { recommendationAttractions, recommendationWeather } from '../worker/recommendations-fixtures'
+import { nearbyFixture } from '../worker/nearby-fixtures'
+import { resolvedFixture } from '../worker/weather-fixtures'
+
+test('forecast suggestions explain and update local attraction order without hiding categories at 320px', async ({ page }) => {
+  const selection = resolvedFixture()
+  let weatherCalls = 0, attractionCalls = 0
+  let conditions: 'rain' | 'clear' | 'failed' = 'rain'
+  await page.route('**/api/locations/search', route => route.fulfill({ json: { options: [{ reference: 'option', origin: selection.location }], meta: selection.meta } }))
+  await page.route('**/api/locations/resolve', route => route.fulfill({ json: selection }))
+  await page.route('**/api/nearby-cities', route => route.fulfill({ json: { ...nearbyFixture(), cities: [] } }))
+  await page.route('**/api/attractions', route => { attractionCalls++; return route.fulfill({ json: recommendationAttractions() }) })
+  await page.route('**/api/weather', route => {
+    weatherCalls++
+    expect(route.request().postDataJSON()).toMatchObject({ scope: 'full', hourlyFeelsLike: true })
+    if (conditions === 'failed') return route.fulfill({ status: 502, json: { error: { code: 'PROVIDER_UNAVAILABLE', message: 'Fixture weather unavailable.' } } })
+    const forecast = recommendationWeather()
+    if (conditions === 'rain') forecast.hourly.forEach(hour => { hour.precipitationChance = 75 })
+    return route.fulfill({ json: forecast })
+  })
+  await page.setViewportSize({ width: 320, height: 800 }); await page.goto('/')
+  await page.getByRole('textbox', { name: 'Find your city' }).fill('Newark')
+  await page.getByRole('button', { name: 'Search', exact: true }).click()
+  await page.getByRole('button', { name: 'Newark, NJ →', exact: true }).click()
+  const places = page.getByRole('region', { name: 'Places to explore near Newark, NJ' })
+  const cards = places.getByRole('listitem')
+  await expect(cards.first().getByRole('heading')).toHaveText('Fixture Museum')
+  await expect(cards).toHaveCount(4)
+  await expect(places.getByText(/Precipitation chance reaches 75%/)).toBeVisible()
+  await expect(places.getByText(/Next three hourly forecasts/).locator('time')).toHaveCount(3)
+  await expect(places.getByText('Weather suitability unclassified', { exact: true })).toHaveCount(2)
+  await places.getByRole('button', { name: /^Parks/ }).focus(); await page.keyboard.press('Enter')
+  await expect(cards).toHaveCount(1)
+  await expect(cards.first().getByRole('heading')).toHaveText('Fixture Park')
+  await expect(places.getByRole('button', { name: 'Weather suggestions', exact: true })).toBeDisabled()
+  await places.getByRole('button', { name: /^All places/ }).click()
+  await expect(cards.first().getByRole('heading')).toHaveText('Fixture Museum')
+  await places.getByRole('button', { name: 'Nearest first' }).click()
+  await expect(cards.first().getByRole('heading')).toHaveText('Fixture Park')
+  await places.getByRole('button', { name: 'Weather suggestions', exact: true }).click()
+  await expect(cards.first().getByRole('heading')).toHaveText('Fixture Museum')
+  await page.getByRole('button', { name: '°C', exact: true }).click()
+  expect(weatherCalls).toBe(1); expect(attractionCalls).toBe(1)
+  expect(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth)).toBe(true)
+  conditions = 'clear'; await page.getByRole('button', { name: 'Refresh weather' }).click()
+  await expect(places.getByText('Suggested outdoor candidate', { exact: true })).toBeVisible()
+  await expect(cards.first().getByRole('heading')).toHaveText('Fixture Park')
+  conditions = 'failed'; await page.getByRole('button', { name: 'Refresh weather' }).click()
+  await expect(places.getByText(/paused until weather is refreshed/)).toBeVisible()
+  await expect(places.getByText('Suggested outdoor candidate', { exact: true })).toHaveCount(0)
+  await expect(page.getByRole('alert')).toContainText('Showing previously retrieved weather')
+  await expect(cards).toHaveCount(4)
+  expect(weatherCalls).toBe(3); expect(attractionCalls).toBe(1)
+  expect(await page.evaluate(() => Object.keys(localStorage))).toEqual(['cwe.units'])
+  expect(await page.evaluate(() => sessionStorage.length)).toBe(0)
+  expect(new URL(page.url()).search).toBe('')
+})

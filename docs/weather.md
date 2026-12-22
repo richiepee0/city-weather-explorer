@@ -10,6 +10,10 @@ The normalized response contains current conditions, UTC Unix-second hourly samp
 
 The browser shows current condition, temperature, feels-like temperature, humidity and wind; the next 24 hourly slots; and today's local calendar date plus six days. Weather time and retrieval time are distinct. The unit switch converts canonical data locally and persists only `cwe.units` (`imperial` or `metric`). Storage failures leave session controls usable. Distance controls will follow when distances are displayed.
 
+Full requests may opt into `"hourlyFeelsLike": true` (SCRUM-15). The selected dashboard does so; current-only cards do not. This adds hourly `apparent_temperature` to the existing forecast call, normalized as nullable `feelsLikeC`. Missing values/units stay null; invalid provided units or array alignment make the forecast section unavailable. No current-condition substitution is made. Legacy callers omit the flag and receive the original strict hourly shape without `feelsLikeC`, including when a newer coordinator returns it. Current-only plus the opt-in is invalid. Full scope still reserves/makes two provider attempts; the hourly request now has five variables for opted-in callers. Caps, pacing, timeouts and response-size bounds are unchanged.
+
+The selected dashboard owns one weather observer and shares its result with [forecast attraction suggestions](recommendations.md). Filters, ordering and unit changes make no weather or attraction request.
+
 ## Time zones and calculated daily summaries
 
 Open-Meteo is requested with `timeformat=unixtime`, the validated IANA time zone, one past day, and eight forecast days. This buffer covers full local forecast dates across UTC offsets and DST boundaries. Each provider request uses fewer than ten variables and fewer than fourteen days. See [forecast/time documentation](https://open-meteo.com/en/docs) and [call accounting](https://open-meteo.com/en/pricing).
@@ -36,7 +40,7 @@ The weather policy reserves two attempts before full lookup or one before curren
 
 Tests cover current/full scopes, shape/unit/size/deadline checks, missing and partial data, independent budgets, concurrent traffic, persistent cooldowns, Eastern/Pacific date boundaries and DST, renewal, units/storage failures, stale refresh, hidden/focus events, cancellation and narrow-screen behavior. Built-Worker tests use real Durable Object RPC and SQLite with intercepted provider HTTP; CI spends no provider credits.
 
-A bounded standalone Newark provider check confirmed the current response units/Unix timestamp and the extended 216-hour response format. This does not establish deployed weather UI acceptance, nationwide quality, provider latency targets, or free-plan per-request CPU compliance. Those remain deployment/release checks. Nearby weather cards and attractions are not implemented in this change.
+A bounded standalone Newark provider check confirmed the current response units/Unix timestamp and the extended 216-hour response format. This does not establish deployed weather UI acceptance, nationwide quality, provider latency targets, or free-plan per-request CPU compliance. Those remain deployment/release checks. Subsequent nearby cards and attractions are documented separately; SCRUM-15 adds the optional hourly feels-like extension above.
 
 ## Jira story — SCRUM-12
 

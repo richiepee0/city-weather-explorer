@@ -3,6 +3,17 @@ import { loadWeather } from '../../src/features/weather/api'
 import { resolvedFixture, weatherFixture } from './weather-fixtures'
 afterEach(() => vi.unstubAllGlobals())
 describe('weather client renewal', () => {
+  it('opts only the full query into hourly feels-like without making another weather request', async () => {
+    const full = weatherFixture()
+    const fetcher = vi.fn().mockResolvedValueOnce(Response.json(full)).mockResolvedValueOnce(Response.json({ ...full, scope: 'current', hourly: [] }))
+    vi.stubGlobal('fetch', fetcher)
+    await loadWeather(resolvedFixture(), new AbortController().signal, 'full')
+    expect(JSON.parse(fetcher.mock.calls[0][1].body)).toEqual({ descriptor: 'fixture-origin-descriptor', scope: 'full', hourlyFeelsLike: true })
+    const current = loadWeather(resolvedFixture(), new AbortController().signal, 'current')
+    await current
+    expect(JSON.parse(fetcher.mock.calls[1][1].body)).toEqual({ descriptor: 'fixture-origin-descriptor', scope: 'current' })
+    expect(fetcher).toHaveBeenCalledTimes(2)
+  })
   it('renews an expired descriptor exactly once and reuses it for the dependent request', async () => {
     const calls: Array<{ path: string; body: Record<string, unknown> }> = []
     vi.stubGlobal('fetch', vi.fn().mockImplementation((path: string, init: RequestInit) => {
