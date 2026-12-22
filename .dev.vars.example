@@ -6,6 +6,7 @@
 UPSTREAM_LOOKUPS_ENABLED=false
 WEATHER_LOOKUPS_ENABLED=false
 NEARBY_LOOKUPS_ENABLED=false
+ATTRACTIONS_LOOKUPS_ENABLED=false
 GEOAPIFY_API_KEY=replace-with-your-project-key
 LOCATION_SIGNING_SECRET=replace-with-a-random-secret-of-at-least-32-bytes
 

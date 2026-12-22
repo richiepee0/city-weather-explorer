@@ -108,13 +108,13 @@ export default function App() {
           requestAnimationFrame(() => document.getElementById('weather-title')?.focus())
         }} />}
 
-        <section className={styles.features} aria-labelledby="features-title">
+        {!selected && <section className={styles.features} aria-labelledby="features-title">
           <div className={styles.sectionHeading}>
             <h2 id="features-title">What’s coming</h2>
             <p>Weather and local discovery, together.</p>
           </div>
           <div className={styles.grid}>
-            {features.filter(feature => !selected || (feature.id !== 'weather' && feature.id !== 'nearby')).map((feature) => (
+            {features.map((feature) => (
               <article className={styles.feature} key={feature.id} id={feature.id}>
                 <span className={styles.number}>{feature.number}</span>
                 <h3>{feature.title}</h3>
@@ -122,7 +122,7 @@ export default function App() {
               </article>
             ))}
           </div>
-        </section>
+        </section>}
       </main>
 
       <footer className={styles.footer}>

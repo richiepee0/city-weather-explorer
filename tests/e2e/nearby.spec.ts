@@ -1,5 +1,6 @@
 import { expect, test } from '@playwright/test'
 import { nearbyFixture } from '../worker/nearby-fixtures'
+import { attractionsFixture } from '../worker/attractions-fixtures'
 import { resolvedFixture, weatherFixture } from '../worker/weather-fixtures'
 
 test('nearby comparison supports keyboard city switching and shared units at 320px', async ({ page }) => {
@@ -8,6 +9,7 @@ test('nearby comparison supports keyboard city switching and shared units at 320
   let discoveries = 0
   await page.route('**/api/locations/search', route => route.fulfill({ json: { options: [{ reference: 'option', origin: selection.location }], meta: selection.meta } }))
   await page.route('**/api/locations/resolve', route => route.fulfill({ json: selection }))
+  await page.route('**/api/attractions', route => route.fulfill({ json: { ...attractionsFixture(), places: [] } }))
   await page.route('**/api/nearby-cities', route => { discoveries++; return route.fulfill({ json: discoveries === 1 ? nearby : { ...nearby, cities: [] } }) })
   await page.route('**/api/weather', route => {
     const body = route.request().postDataJSON() as { scope: 'full' | 'current'; descriptor: string }

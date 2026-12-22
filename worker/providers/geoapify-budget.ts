@@ -2,6 +2,7 @@ import type { LocationSearchRequest } from '../../shared/contracts/location'
 import { ApiFault } from '../http'
 import { Geoapify, type ProviderResult } from './geoapify'
 import type { NearbyReply } from './nearby'
+import type { AttractionsReply } from './attractions'
 
 // Conservative application limits, not a declaration of the Geoapify account plan.
 export const GEOAPIFY_DAILY_REQUEST_LIMIT = 100
@@ -23,6 +24,7 @@ export interface BudgetService {
   search(input: LocationSearchRequest): Promise<BudgetReply>
   reverse(coordinates: { lat: number; lon: number }): Promise<BudgetReply>
   nearby?(coordinates: { lat: number; lon: number }): Promise<NearbyReply>
+  attractions?(coordinates: { lat: number; lon: number }): Promise<AttractionsReply>
 }
 export interface BudgetNamespace { getByName(name: string): BudgetService }
 
@@ -30,6 +32,8 @@ export interface BudgetNamespace { getByName(name: string): BudgetService }
 // happens here, after a persisted reservation, never after a token returns to a caller.
 export class BudgetedGeoapify implements BudgetService {
   private inFlight = false
+  private boundedTail: Promise<unknown> = Promise.resolve()
+  private queued = 0
   private readonly storage: BudgetStorage
   private readonly provider: Pick<Geoapify, 'search' | 'reverse'>
   private readonly now: () => number
@@ -41,17 +45,30 @@ export class BudgetedGeoapify implements BudgetService {
   search(input: LocationSearchRequest) { return this.lookup(() => this.provider.search(input)) }
   reverse(coordinates: { lat: number; lon: number }) { return this.lookup(() => this.provider.reverse(coordinates)) }
 
-  // Internal discovery steps wait for pacing, but never retry a rejected/provider
-  // call. Reservations retain the existing namespace, counter key and daily cap.
+  // Nearby and attractions share a bounded FIFO so concurrent section loads do
+  // not race for the single outbound slot. Expired work never dispatches later.
   async bounded<T>(call: (timeoutMs: number) => Promise<T>, deadline: number): Promise<T> {
+    const timeout = () => new ApiFault(504, 'PROVIDER_TIMEOUT', 'Place discovery reached its time limit.')
+    if (deadline <= this.now()) throw timeout()
+    if (this.queued >= 8) throw new ApiFault(429, 'RATE_LIMITED', 'Place discovery is busy. Please wait before retrying.', 1)
+    this.queued++
+    const task = this.boundedTail.then(() => this.runBounded(call, deadline)).finally(() => { this.queued-- })
+    this.boundedTail = task.then(() => {}, () => {})
+    let timer: ReturnType<typeof setTimeout> | undefined
+    try {
+      return await Promise.race([task, new Promise<never>((_resolve, reject) => { timer = setTimeout(() => reject(timeout()), Math.max(1, deadline - this.now())) })])
+    } finally { if (timer !== undefined) clearTimeout(timer) }
+  }
+  private async runBounded<T>(call: (timeoutMs: number) => Promise<T>, deadline: number): Promise<T> {
+    if (this.now() >= deadline) throw new ApiFault(504, 'PROVIDER_TIMEOUT', 'Place discovery reached its time limit.')
     const next = await this.storage.transaction(txn => txn.get<BudgetState>(stateKey))
     const wait = Math.max(0, (next?.nextAllowedAt ?? 0) - this.now())
-    if (wait > GEOAPIFY_REQUEST_INTERVAL_MS) throw new ApiFault(429, 'RATE_LIMITED', 'Nearby cities are temporarily limited. Please wait.', Math.ceil(wait / 1000))
-    if (this.now() + wait >= deadline) throw new ApiFault(504, 'PROVIDER_TIMEOUT', 'Nearby discovery reached its time limit.')
+    if (wait > GEOAPIFY_REQUEST_INTERVAL_MS) throw new ApiFault(429, 'RATE_LIMITED', 'Place discovery is temporarily limited. Please wait.', Math.ceil(wait / 1000))
+    if (this.now() + wait >= deadline) throw new ApiFault(504, 'PROVIDER_TIMEOUT', 'Place discovery reached its time limit.')
     if (wait) await new Promise(resolve => setTimeout(resolve, wait))
-    if (this.now() >= deadline) throw new ApiFault(504, 'PROVIDER_TIMEOUT', 'Nearby discovery reached its time limit.')
+    if (this.now() >= deadline) throw new ApiFault(504, 'PROVIDER_TIMEOUT', 'Place discovery reached its time limit.')
     const reply = await this.lookup(() => {
-      if (this.now() >= deadline) throw new ApiFault(504, 'PROVIDER_TIMEOUT', 'Nearby discovery reached its time limit.')
+      if (this.now() >= deadline) throw new ApiFault(504, 'PROVIDER_TIMEOUT', 'Place discovery reached its time limit.')
       return call(Math.min(5000, deadline - this.now()))
     })
     if (!reply.ok) throw new ApiFault(reply.status, reply.code, reply.message, reply.retryAfterSeconds)

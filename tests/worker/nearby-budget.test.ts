@@ -12,6 +12,37 @@ function fixture() {
   return { budget: new BudgetedGeoapify(storage, provider), data, provider }
 }
 describe('discovery uses the existing shared budget', () => {
+  it('serializes concurrent nearby/attraction steps with shared pacing and the same counter', async () => {
+    const f = fixture(), order: string[] = []
+    const first = f.budget.bounded(async () => { order.push('nearby'); return 'nearby' }, Date.now() + 5000)
+    const second = f.budget.bounded(async () => { order.push('attractions'); return 'attractions' }, Date.now() + 5000)
+    await vi.advanceTimersByTimeAsync(0)
+    expect(order).toEqual(['nearby'])
+    await vi.advanceTimersByTimeAsync(1000)
+    expect(await first).toBe('nearby'); expect(await second).toBe('attractions')
+    expect(order).toEqual(['nearby', 'attractions']); expect(f.data.get('budget-v1')).toMatchObject({ count: 2 })
+  })
+  it('expires queued work on time without later dispatch or a provider reservation', async () => {
+    const f = fixture()
+    let finish!: () => void
+    const first = f.budget.bounded(() => new Promise<void>(resolve => { finish = resolve }), Date.now() + 5000)
+    const skipped = vi.fn().mockResolvedValue('not expected')
+    const expired = expect(f.budget.bounded(skipped, Date.now() + 200)).rejects.toMatchObject({ status: 504 })
+    await vi.advanceTimersByTimeAsync(201); await expired
+    expect(skipped).not.toHaveBeenCalled()
+    finish(); await first; await vi.advanceTimersByTimeAsync(2000)
+    expect(skipped).not.toHaveBeenCalled(); expect(f.data.get('budget-v1')).toMatchObject({ count: 1 })
+  })
+  it('bounds the internal queue instead of accumulating unbounded discovery work', async () => {
+    const f = fixture()
+    let finish!: () => void
+    const first = f.budget.bounded(() => new Promise<void>(resolve => { finish = resolve }), Date.now() + 15000)
+    const others = Array.from({ length: 7 }, () => f.budget.bounded(async () => 'queued', Date.now() + 15000))
+    await expect(f.budget.bounded(async () => 'overflow', Date.now() + 15000)).rejects.toMatchObject({ status: 429, retryAfterSeconds: 1 })
+    await vi.advanceTimersByTimeAsync(0); finish(); await first
+    await vi.advanceTimersByTimeAsync(8000); await Promise.all(others)
+    expect(f.data.get('budget-v1')).toMatchObject({ count: 8 })
+  })
   it('paces Places/canonical calls after ordinary geocoding and charges the same durable counter', async () => {
     const f = fixture(); await f.budget.search({ type: 'city', query: 'Newark' })
     const places = vi.fn().mockResolvedValue({ candidates: [] })
