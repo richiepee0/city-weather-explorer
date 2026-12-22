@@ -75,6 +75,13 @@ describe('visitor-triggered device location', () => {
     expect(Object.keys(localStorage)).toEqual(['cwe.units']); expect(sessionStorage.length).toBe(0); expect(window.location.search).toBe('')
     expect(document.body.textContent).not.toContain(String(point.lon))
   })
+  it('focuses the committed weather heading without depending on an animation-frame callback', async () => {
+    vi.spyOn(window, 'requestAnimationFrame').mockImplementation(() => 0)
+    renderApp(); get.mockImplementation(success => success(position()))
+    await userEvent.click(screen.getByRole('button', { name: 'Use my location' }))
+    const heading = await screen.findByRole('heading', { name: 'Weather in Newark, NJ' })
+    await waitFor(() => expect(heading).toHaveFocus())
+  })
   it.each([[1, /permission was denied or blocked/], [2, /could not determine/], [3, /timed out/]] as const)('keeps search available after browser error %i without provider traffic', async (code, text) => {
     renderApp(); get.mockImplementation((_success, failure) => failure({ code, message: 'private native error' }))
     await userEvent.click(screen.getByRole('button', { name: 'Use my location' }))

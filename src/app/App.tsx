@@ -23,9 +23,16 @@ export default function App() {
   const [deviceMessage, setDeviceMessage] = useState('')
   const [deviceRetryAt, setDeviceRetryAt] = useState(0)
   const devicePending = useRef(false)
+  const deviceFocus = useRef<number | null>(null)
   const active = useRef<AbortController | null>(null)
   const generation = useRef(0)
   useEffect(() => () => { generation.current++; active.current?.abort() }, [])
+  useEffect(() => {
+    const requestGeneration = deviceFocus.current
+    deviceFocus.current = null
+    if (requestGeneration !== null && requestGeneration === generation.current && !active.current?.signal.aborted
+      && selected?.location.kind === 'device') document.getElementById('weather-title')?.focus()
+  }, [selected])
   const subscribe = useCallback((notify: () => void) => {
     if (deviceRetryAt <= Date.now()) return () => {}
     const timer = setTimeout(notify, deviceRetryAt - Date.now() + 10)
@@ -33,7 +40,8 @@ export default function App() {
   }, [deviceRetryAt])
   const deviceLimited = useSyncExternalStore(subscribe, useCallback(() => deviceRetryAt > Date.now(), [deviceRetryAt]), () => false)
   function cancelDeviceLocation(announce = true) {
-    if (!devicePending.current) return
+    if (!devicePending.current && deviceFocus.current === null) return
+    deviceFocus.current = null
     generation.current++; active.current?.abort(); devicePending.current = false; setDeviceStatus(null)
     setDeviceMessage(announce ? 'Location request cancelled. Dismiss any browser permission prompt that is still open. You can search by city or ZIP code.' : '')
   }
@@ -48,10 +56,8 @@ export default function App() {
       setDeviceStatus('resolving')
       const result = await resolveDeviceLocation(coordinates, controller.signal)
       if (controller.signal.aborted || requestGeneration !== generation.current) return
+      deviceFocus.current = requestGeneration
       setSelected(result)
-      requestAnimationFrame(() => {
-        if (!controller.signal.aborted && requestGeneration === generation.current) document.getElementById('weather-title')?.focus()
-      })
     } catch (cause) {
       if (!controller.signal.aborted && requestGeneration === generation.current) {
         setError(cause instanceof DeviceLocationError ? cause.message : 'Device location is unavailable. You can search by city or ZIP code instead.')
