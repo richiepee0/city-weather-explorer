@@ -7,6 +7,32 @@ function provider(current: unknown = providerCurrent(), hourly: unknown = provid
   return { fetcher, api: new OpenMeteo(fetcher, () => weatherNow) }
 }
 describe('Open-Meteo adapter', () => {
+  it('adds hourly apparent temperature only for opted-in full requests, with unchanged HTTP cost', async () => {
+    const hours = { ...providerHours(), hourly_units: { ...providerHours().hourly_units, apparent_temperature: '°C' },
+      hourly: { ...providerHours().hourly, apparent_temperature: providerHours().hourly.time.map(() => 8) } }
+    const legacy = provider(providerCurrent(), hours), enhanced = provider(providerCurrent(), hours)
+    expect((await legacy.api.lookup(input)).hourly[0]).not.toHaveProperty('feelsLikeC')
+    const data = await enhanced.api.lookup({ ...input, hourlyFeelsLike: true })
+    expect(data.hourly[0].feelsLikeC).toBe(8); expect(data.partial).toBe(false)
+    expect(legacy.fetcher).toHaveBeenCalledTimes(2); expect(enhanced.fetcher).toHaveBeenCalledTimes(2)
+    const forecast = enhanced.fetcher.mock.calls.map(([url]) => url as URL).find(url => url.searchParams.has('hourly'))!
+    expect(forecast.searchParams.get('hourly')!.split(',')).toHaveLength(5)
+    expect(forecast.searchParams.get('hourly')).toContain('apparent_temperature')
+  })
+  it('preserves ordinary forecasts with explicit missing apparent temperatures, never substituting current feels-like', async () => {
+    const data = await provider().api.lookup({ ...input, hourlyFeelsLike: true })
+    expect(data.current!.feelsLikeC).toBe(8)
+    expect(data.hourly).toHaveLength(216); expect(data.hourly.every(hour => hour.feelsLikeC === null)).toBe(true)
+    expect(data.partial).toBe(true)
+  })
+  it('rejects incorrect apparent-temperature units/alignment instead of misreading recommendation inputs', async () => {
+    for (const units of ['°F', '°C']) {
+      const hours = { ...providerHours(), hourly_units: { ...providerHours().hourly_units, apparent_temperature: units },
+        hourly: { ...providerHours().hourly, apparent_temperature: providerHours().hourly.time.map(() => 8) } }
+      if (units === '°C') hours.hourly.apparent_temperature.pop()
+      expect((await provider(providerCurrent(), hours).api.lookup({ ...input, hourlyFeelsLike: true })).unavailable).toEqual(['forecast'])
+    }
+  })
   it('requests distinct current and extended hourly data and normalizes canonical units', async () => {
     const { api, fetcher } = provider()
     const result = await api.lookup(input)

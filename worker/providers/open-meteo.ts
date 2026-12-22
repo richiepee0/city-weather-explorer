@@ -12,6 +12,8 @@ const hoursSchema = z.object({ hourly_units: z.object({ time: z.literal('unixtim
   precipitation_probability: z.literal('%'), wind_speed_10m: z.literal('m/s') }),
   hourly: z.object({ time: z.array(z.number().int().nonnegative()).min(1).max(240), temperature_2m: z.array(numberOrNull).max(240),
     precipitation_probability: z.array(numberOrNull).max(240), weather_code: z.array(numberOrNull).max(240), wind_speed_10m: z.array(numberOrNull).max(240) }) })
+const apparentHoursSchema = z.object({ hourly_units: z.object({ apparent_temperature: z.literal('°C').optional() }),
+  hourly: z.object({ apparent_temperature: z.array(numberOrNull).max(240).optional() }) })
 const badData = () => new ApiFault(502, 'PROVIDER_INVALID_RESPONSE', 'Weather data could not be read.')
 export class OpenMeteo {
   private readonly fetcher: Fetcher
@@ -25,7 +27,7 @@ export class OpenMeteo {
     const parameters = { latitude: String(input.coordinates.lat), longitude: String(input.coordinates.lon), timezone: input.timeZone,
       timeformat: 'unixtime', temperature_unit: 'celsius', wind_speed_unit: 'ms',
       ...(scope === 'current' ? { current: 'temperature_2m,apparent_temperature,relative_humidity_2m,wind_speed_10m,weather_code,is_day' }
-        : { hourly: 'temperature_2m,precipitation_probability,weather_code,wind_speed_10m', past_days: '1', forecast_days: '8' }) }
+        : { hourly: `temperature_2m,precipitation_probability,weather_code,wind_speed_10m${input.hourlyFeelsLike ? ',apparent_temperature' : ''}`, past_days: '1', forecast_days: '8' }) }
     for (const [key, value] of Object.entries(parameters)) url.searchParams.set(key, value)
     const controller = new AbortController()
     const started = this.now()
@@ -85,13 +87,21 @@ export class OpenMeteo {
     return normalized.data
   }
   private async forecast(input: WeatherLookup) {
-    const parsed = hoursSchema.safeParse(await this.load(input, 'forecast'))
+    const raw = await this.load(input, 'forecast')
+    const parsed = hoursSchema.safeParse(raw)
     if (!parsed.success) throw badData()
     const value = parsed.data.hourly
     if (Object.values(value).some(items => items.length !== value.time.length)
       || value.time.some((time, index) => time % 3600 !== 0 || (index > 0 && (time <= value.time[index - 1] || (time - value.time[index - 1]) % 3600 !== 0)))) throw badData()
+    let feelsLike: Array<number | null> | undefined
+    if (input.hourlyFeelsLike) {
+      const apparent = apparentHoursSchema.safeParse(raw)
+      if (!apparent.success || (apparent.data.hourly.apparent_temperature && apparent.data.hourly.apparent_temperature.length !== value.time.length)) throw badData()
+      feelsLike = apparent.data.hourly_units.apparent_temperature === '°C' ? apparent.data.hourly.apparent_temperature : undefined
+    }
     const normalized = z.array(weatherHourSchema).safeParse(value.time.map((time, index) => ({ time, temperatureC: value.temperature_2m[index], windMs: value.wind_speed_10m[index],
-      precipitationChance: value.precipitation_probability[index], code: value.weather_code[index] })))
+      precipitationChance: value.precipitation_probability[index], code: value.weather_code[index],
+      ...(input.hourlyFeelsLike ? { feelsLikeC: feelsLike?.[index] ?? null } : {}) })))
     if (!normalized.success || !value.time.some(time => time >= this.now() / 1000 && time <= this.now() / 1000 + 3600)) throw badData()
     return normalized.data
   }

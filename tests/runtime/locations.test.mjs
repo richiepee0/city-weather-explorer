@@ -27,10 +27,11 @@ test('built Worker runs location selection against controlled provider and limit
         current_units: { time: 'unixtime', temperature_2m: '°C', apparent_temperature: '°C', relative_humidity_2m: '%', wind_speed_10m: 'm/s' },
         current: { time: Math.floor(Date.now() / 1000), temperature_2m: 10, apparent_temperature: 8, relative_humidity_2m: 65, wind_speed_10m: 5, weather_code: 2, is_day: 1 },
       })
+      const wantsFeelsLike = url.searchParams.get('hourly').split(',').includes('apparent_temperature')
       const midnight = Math.floor(Date.now() / 86400000) * 86400
       const time = Array.from({ length: 216 }, (_, index) => midnight - 86400 + index * 3600)
-      return Response.json({ hourly_units: { time: 'unixtime', temperature_2m: '°C', precipitation_probability: '%', wind_speed_10m: 'm/s' },
-        hourly: { time, temperature_2m: time.map(() => 10), precipitation_probability: time.map(() => 20), weather_code: time.map(() => 2), wind_speed_10m: time.map(() => 5) } })
+      return Response.json({ hourly_units: { time: 'unixtime', temperature_2m: '°C', precipitation_probability: '%', wind_speed_10m: 'm/s', ...(wantsFeelsLike ? { apparent_temperature: '°C' } : {}) },
+        hourly: { time, temperature_2m: time.map(() => 10), precipitation_probability: time.map(() => 20), weather_code: time.map(() => 2), wind_speed_10m: time.map(() => 5), ...(wantsFeelsLike ? { apparent_temperature: time.map(() => 8) } : {}) } })
     }
     assert.equal(url.origin, 'https://api.geoapify.com')
     assert.equal(url.searchParams.get('apiKey'), testApiKey)
@@ -112,6 +113,7 @@ test('built Worker runs location selection against controlled provider and limit
       assert.equal(data.current.temperatureC, 10)
       assert.equal(data.timeZone, 'America/New_York')
       assert.equal(data.hourly.length, 216)
+      assert.equal(Object.hasOwn(data.hourly[0], 'feelsLikeC'), false)
       assert.equal(data.source.name, 'Open-Meteo')
       assert.equal(response.headers.get('Cache-Control'), 'no-store')
       assert.deepEqual(weatherCalls.sort(), ['current', 'forecast'])
@@ -131,6 +133,18 @@ test('built Worker runs location selection against controlled provider and limit
       assert.equal(weatherCalls.length, before + 1)
       assert.equal((await postWeather({ descriptor: 'invalid-reference', scope: 'full' })).status, 400)
       assert.equal(weatherCalls.length, before + 1)
+    })
+    await t.test('opt-in hourly feels-like survives the built Worker and RPC without extra provider attempts', async () => {
+      await setTimeout(1050)
+      const before = weatherCalls.length
+      const response = await postWeather({ descriptor, scope: 'full', hourlyFeelsLike: true })
+      assert.equal(response.status, 200, await response.clone().text())
+      const data = await response.json()
+      assert.equal(data.hourly.length, 216)
+      assert.equal(data.hourly[0].feelsLikeC, 8)
+      assert.equal(weatherCalls.length, before + 2)
+      assert.equal((await postWeather({ descriptor, scope: 'current', hourlyFeelsLike: true })).status, 400)
+      assert.equal(weatherCalls.length, before + 2)
     })
     await t.test('device resolution retains submitted coordinates', async () => {
       await setTimeout(1050)
@@ -160,7 +174,7 @@ test('built Worker runs location selection against controlled provider and limit
       const response = await postWeather({ descriptor, scope: 'full' })
       assert.equal(response.status, 429)
       assert.equal(response.headers.get('Retry-After'), '60')
-      assert.equal(weatherCalls.length, 5)
+      assert.equal(weatherCalls.length, 7)
       assert.equal(calls.length, 4)
     })
     await t.test('provider throttling survives a full workerd restart using SQLite state', async () => {
@@ -179,7 +193,7 @@ test('built Worker runs location selection against controlled provider and limit
       const weather = await postWeather({ descriptor, scope: 'full' })
       assert.equal(weather.status, 429)
       assert.ok(Number(weather.headers.get('Retry-After')) > 45)
-      assert.equal(weatherCalls.length, 5)
+      assert.equal(weatherCalls.length, 7)
     })
   } finally { await runtime.dispose(); rmSync(persistence, { recursive: true, force: true }) }
 })

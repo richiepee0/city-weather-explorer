@@ -31,10 +31,16 @@ export async function handleWeather(request: Request, env: WeatherEnv): Promise<
     const origin = await new LocationReferences(env.LOCATION_SIGNING_SECRET).verify(parsed.data.descriptor, 'origin')
     await checkClientBudget(request, env, env.LOCATION_SIGNING_SECRET, 'Weather')
     const reply = await env.WEATHER_BUDGET.getByName(WEATHER_BUDGET_NAME).weather({ coordinates: origin.place.coordinates,
-      timeZone: origin.place.timeZone, scope: parsed.data.scope })
+      timeZone: origin.place.timeZone, scope: parsed.data.scope, ...(parsed.data.hourlyFeelsLike ? { hourlyFeelsLike: true } : {}) })
     if (!reply.ok) throw new ApiFault(reply.status, reply.code, reply.message, reply.retryAfterSeconds)
     const result = weatherDataSchema.safeParse(reply.result)
     if (!result.success || result.data.scope !== parsed.data.scope || result.data.timeZone !== origin.place.timeZone) throw new ApiFault(502, 'PROVIDER_INVALID_RESPONSE', 'Weather data could not be read.')
-    return Response.json({ ...result.data, requestId }, { headers: privateHeaders })
+    // Older clients use strict hourly schemas. Keep their response shape intact;
+    // the additional measurement is explicitly negotiated by newer full clients.
+    const hourly = parsed.data.hourlyFeelsLike ? result.data.hourly : result.data.hourly.map(hour => {
+      const { feelsLikeC: _unused, ...legacy } = hour
+      return legacy
+    })
+    return Response.json({ ...result.data, hourly, requestId }, { headers: privateHeaders })
   } catch (error) { return faultResponse(error, requestId) }
 }

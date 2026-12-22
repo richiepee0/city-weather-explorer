@@ -25,7 +25,8 @@ export function weatherIdentity(selection: LocationResolveResponse) {
 export async function loadWeather(selection: LocationResolveResponse, signal: AbortSignal,
   scope: 'full' | 'current' = 'full'): Promise<{ weather: WeatherResponse; selection: LocationResolveResponse }> {
   let current = selection
-  const request = () => weatherRequests.run(scope, signal, () => post('/api/weather', { descriptor: current.descriptor, scope }, signal))
+  const request = () => weatherRequests.run(scope, signal, () => post('/api/weather', { descriptor: current.descriptor, scope,
+    ...(scope === 'full' ? { hourlyFeelsLike: true } : {}) }, signal))
   let payload: unknown
   try { payload = await request() }
   catch (error) {

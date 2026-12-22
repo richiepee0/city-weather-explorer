@@ -5,14 +5,28 @@ import type { Units } from '../../../shared/weather'
 import { distanceLabel } from '../../../shared/distance'
 import { useAttractions } from './useAttractions'
 import { attractionLinks } from './links'
+import type { WeatherResponse } from '../../../shared/contracts/weather'
+import { attractionSetting, orderAttractions, recommendationForecast } from '../../../shared/recommendations'
+import { ForecastSuggestions } from './ForecastSuggestions'
+import { useForecastTime } from './useForecastTime'
 import styles from './AttractionsPanel.module.css'
 
-export function AttractionsPanel({ selection, units }: { selection: LocationResolveResponse; units: Units }) {
+export function AttractionsPanel({ selection, units, forecast, forecastFailed, forecastStale, forecastLoading }: {
+  selection: LocationResolveResponse; units: Units; forecast?: WeatherResponse; forecastFailed?: boolean; forecastStale?: boolean; forecastLoading?: boolean
+}) {
   const query = useAttractions(selection)
   const [category, setCategory] = useState<AttractionCategory | 'all'>('all')
   const [limit, setLimit] = useState(12)
+  const [order, setOrder] = useState<'weather' | 'distance'>('weather')
   const data = query.data, places = data?.places ?? []
   const filtered = category === 'all' ? places : places.filter(place => place.categories.includes(category))
+  const now = useForecastTime(forecast?.retrievedAt)
+  const outlook = recommendationForecast(forecast, { now, timeZone: selection.location.place.timeZone,
+    failed: forecastFailed, stale: forecastStale, loading: forecastLoading })
+  const preference = outlook.status === 'available' ? outlook.preference : null
+  const matching = preference ? filtered.filter(place => attractionSetting(place) === preference).length : 0
+  const suggested = order === 'weather' && matching > 0 && preference !== null
+  const displayed = orderAttractions(filtered, suggested ? preference : null)
   const categoryUnavailable = category !== 'all' && data?.meta.unavailable.includes(category)
   const clock = new Intl.DateTimeFormat('en-US', { timeZone: selection.location.place.timeZone, month: 'short', day: 'numeric', hour: 'numeric', minute: '2-digit', timeZoneName: 'short' })
   return <section className={styles.panel} aria-labelledby="attractions-title">
@@ -20,6 +34,11 @@ export function AttractionsPanel({ selection, units }: { selection: LocationReso
       <button type="button" onClick={query.refresh} disabled={query.isFetching || query.limited}>{query.isFetching ? 'Finding places…' : 'Refresh places'}</button></div>
     <p>Museums, parks, and landmarks within {distanceLabel(24140.16, units)}. Distances are approximate straight-line estimates.</p>
     {selection.location.kind === 'zip' && <p>Distances start at the ZIP area's representative point.</p>}
+    <ForecastSuggestions forecast={outlook} units={units} matching={matching} active={suggested} nearestSelected={order === 'distance'} />
+    <div role="group" aria-label="Attraction order" className={styles.filters}>
+      <button type="button" aria-pressed={suggested} disabled={!matching || !preference} onClick={() => { setOrder('weather'); setLimit(12) }}>Weather suggestions</button>
+      <button type="button" aria-pressed={!suggested} onClick={() => { setOrder('distance'); setLimit(12) }}>Nearest first</button>
+    </div>
     <div role="group" aria-label="Attraction categories" className={styles.filters}>
       {(['all', ...attractionCategories] as const).map(value => <button type="button" key={value} aria-pressed={category === value}
         onClick={() => { setCategory(value); setLimit(12) }}>{value === 'all' ? 'All places' : attractionCategoryLabels[value]}
@@ -36,9 +55,11 @@ export function AttractionsPanel({ selection, units }: { selection: LocationReso
       {data && query.isStale && !query.isFetching && !query.isError && <p>The place list is over an hour old. Refresh for an update.</p>}
       {data && <p className={styles.note}>{filtered.length} {filtered.length === 1 ? 'place' : 'places'} in this filter. Places may belong to more than one category.</p>}
     </div>
-    {filtered.length > 0 && <ul className={styles.grid}>{filtered.slice(0, limit).map(place => {
+    {displayed.length > 0 && <ul className={styles.grid}>{displayed.slice(0, limit).map(place => {
       const links = attractionLinks(place)
       return <li className={styles.card} key={place.id}><p className={styles.category}>{place.categories.map(value => attractionCategoryLabels[value]).join(' · ')}</p>
+        {suggested && <p className={styles.setting}>{attractionSetting(place) === preference ? `Suggested ${preference} candidate`
+          : attractionSetting(place) === 'unknown' ? 'Weather suitability unclassified' : `${attractionSetting(place) === 'indoor' ? 'Indoor' : 'Outdoor'} candidate`}</p>}
         <h3>{place.name}</h3><p>{distanceLabel(place.distanceMeters, units)} straight-line</p>
         <p className={styles.address}>{place.address ?? 'Address unavailable.'}</p>
         <div className={styles.links}>

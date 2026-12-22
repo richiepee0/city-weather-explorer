@@ -1,10 +1,10 @@
 # Named attractions — SCRUM-14
 
-Tracked in [SCRUM-14](https://richiepee0.atlassian.net/jira/browse/SCRUM-14), implementing planning reference B09 and the relevant B07 unit/freshness behavior. Depends on the merged location/search work (SCRUM-10/SCRUM-11). References FR-08, FR-10 and E2E-09/E2E-10/E2E-12. Weather-based ranking (B10) and the GPS interface remain separate work.
+Tracked in [SCRUM-14](https://richiepee0.atlassian.net/jira/browse/SCRUM-14), implementing planning reference B09 and the relevant B07 unit/freshness behavior. Depends on the merged location/search work (SCRUM-10/SCRUM-11). References FR-08, FR-10 and E2E-09/E2E-10/E2E-12. Weather-based ranking (B10) is implemented separately in [SCRUM-15](recommendations.md); the GPS interface remains later work.
 
 ## Visitor behavior
 
-Selecting a supported location independently starts its forecast, nearby-city discovery and attractions. A responsive section below the forecast shows museums, parks and landmarks within 24,140.16 meters (15 miles), sorted by approximate straight-line distance. ZIP-origin distance is identified as starting at a representative point. Each record shows its source-supplied name, category labels, distance, address when usable, destination map/directions links and a source-supplied HTTPS website link when usable. No photographs, ratings, hours, prices, availability or indoor/outdoor classification are invented.
+Selecting a supported location independently starts its forecast, nearby-city discovery and attractions. A responsive section below the forecast shows museums, parks and landmarks within 24,140.16 meters (15 miles), sorted by approximate straight-line distance in ordinary browsing. SCRUM-15 can promote conservatively classified candidates using the selected forecast, with an explicit nearest-first override; it does not remove records or categories. ZIP-origin distance is identified as starting at a representative point. Each record shows its source-supplied name, category labels, distance, address when usable, destination map/directions links and a source-supplied HTTPS website link when usable. No photographs, ratings, hours, prices, availability or indoor/outdoor classification are invented.
 
 All places, Museums, Parks and Landmarks filter the already loaded list; a record can belong to multiple categories. All places contains unique provider IDs, so category counts need not add up to its count. The initial twelve cards can be expanded twelve at a time without provider pagination or a new HTTP request. Shared units convert attraction distances alongside the selected/nearby weather. Only `cwe.units` persists; failed storage leaves session preferences usable.
 
@@ -22,7 +22,7 @@ The fixed Geoapify `/v2/places` adapter requests each category once, with `condi
 | Parks | `leisure.park` and returned descendants |
 | Landmarks | `tourism.sights`, `tourism.attraction` and returned descendants |
 
-The adapter validates feature count/shape, names, coordinates, supported country/state and returned categories, recomputes distance and reapplies the radius. Unnamed, unusable, unsupported or out-of-radius records are excluded. Optional malformed address/website metadata is omitted rather than invented. Raw category identifiers are retained for future reviewed classification. Duplicate provider IDs merge category metadata, retaining a single card; a conflicting state or a representative-point difference over 100 meters is flagged and the later conflicting record is discarded. Different provider IDs are not merged solely because names match.
+The adapter validates feature count/shape, names, coordinates, supported country/state and returned categories, recomputes distance and reapplies the radius. Unnamed, unusable, unsupported or out-of-radius records are excluded. Optional malformed address/website metadata is omitted rather than invented. Raw category identifiers are retained for the reviewed candidate classifications described in SCRUM-15. Duplicate provider IDs merge category metadata, retaining a single card; a conflicting state or a representative-point difference over 100 meters is flagged and the later conflicting record is discarded. Different provider IDs are not merged solely because names match.
 
 Each HTTPS fetch/body read has at most five seconds and the remaining discovery deadline, a 512 KiB streamed cap and manual redirect rejection. Responses are normalized before crossing RPC or the HTTP boundary. No raw provider exception, key or full request URL is exposed or logged.
 
@@ -48,7 +48,9 @@ Contract fixtures cover names, null/missing optional fields, multi-category reco
 
 Built workerd tests use actual cross-Worker RPC and SQLite while intercepting provider HTTP. They run nearby and attractions concurrently, verify shared pacing, preserve partial categories, and prove an attraction 429 also blocks search across restart. Chromium tests cover a 320px layout, keyboard filters, links, unit consistency, refresh failure and city switching. These controlled tests spend no real provider credits and do not measure nationwide quality or production CPU/latency.
 
-**Pending:** merged/deployed preview acceptance with actual named attractions; usable major/smaller-town samples; dense/border/Alaska/Hawaii/DC data quality; native limiter behavior for a full journey; provider-account meter reconciliation; representative uncached latency and CPU profiling. Do not mark these as passed from fixture tests or deployment dry runs.
+**Owner-accepted preview:** the merged SCRUM-14 interface was deployed and the owner reported that named attractions looked good. Bounded Newark checks confirmed named museums, parks and landmarks, local filters, units and city switching. A pair of nearby Liberty State Park Interpretive Center records has different provider IDs and remains a separate data-quality follow-up; matching names alone does not establish duplicate identity. This does not validate the new SCRUM-15 recommendations.
+
+**Remaining release checks:** usable major/smaller-town samples; dense/border/Alaska/Hawaii/DC data quality; native limiter behavior for a full journey; provider-account meter reconciliation; representative uncached latency and CPU profiling. Do not mark these as passed from fixture tests or deployment dry runs.
 
 ## Jira description
 
