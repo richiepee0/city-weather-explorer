@@ -15,7 +15,7 @@
     "test": "vitest run",
     "test:watch": "vitest",
     "test:e2e": "playwright test",
-    "test:runtime": "node --test tests/runtime/locations.test.mjs",
+    "test:runtime": "node --test tests/runtime/*.test.mjs",
     "check": "npm run lint && npm run test && npm run build",
     "preview": "vite preview"
   },

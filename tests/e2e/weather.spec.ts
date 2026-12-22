@@ -1,5 +1,6 @@
 import { expect, test } from '@playwright/test'
 import { resolvedFixture, weatherFixture } from '../worker/weather-fixtures'
+import { nearbyFixture } from '../worker/nearby-fixtures'
 
 test('selected city displays weather, unit conversion and refresh recovery on a narrow screen', async ({ page }) => {
   const selection = resolvedFixture()
@@ -9,6 +10,7 @@ test('selected city displays weather, unit conversion and refresh recovery on a 
     options: [{ reference: 'fixture-option', origin: selection.location }], meta: selection.meta,
   } }))
   await page.route('**/api/locations/resolve', route => route.fulfill({ json: selection }))
+  await page.route('**/api/nearby-cities', route => route.fulfill({ json: { ...nearbyFixture(), cities: [] } }))
   await page.route('**/api/weather', route => {
     calls++
     return failRefresh ? route.fulfill({ status: 502, json: { error: { code: 'PROVIDER_UNAVAILABLE', message: 'Weather is temporarily unavailable.' } } })
