@@ -7,12 +7,15 @@ import { BudgetedWeather, type WeatherReply } from './providers/weather-budget'
 import { OpenMeteo } from './providers/open-meteo'
 import { NearbyDiscovery, type NearbyReply } from './providers/nearby'
 import { discoverCandidates } from './providers/geoapify-places'
+import { AttractionsDiscovery, type AttractionsReply } from './providers/attractions'
+import { loadAttractionCategory } from './providers/attraction-places'
 
-type BudgetEnv = { GEOAPIFY_API_KEY?: string; UPSTREAM_LOOKUPS_ENABLED?: string; WEATHER_LOOKUPS_ENABLED?: string; NEARBY_LOOKUPS_ENABLED?: string }
+type BudgetEnv = { GEOAPIFY_API_KEY?: string; UPSTREAM_LOOKUPS_ENABLED?: string; WEATHER_LOOKUPS_ENABLED?: string; NEARBY_LOOKUPS_ENABLED?: string; ATTRACTIONS_LOOKUPS_ENABLED?: string }
 export class GeoapifyBudget extends DurableObject<BudgetEnv> {
   private readonly provider: BudgetedGeoapify
   private readonly weatherProvider: BudgetedWeather
   private readonly nearbyProvider: NearbyDiscovery
+  private readonly attractionsProvider: AttractionsDiscovery
   constructor(ctx: DurableObjectState, env: BudgetEnv) {
     super(ctx, env)
     this.provider = new BudgetedGeoapify(ctx.storage, new Geoapify(env.GEOAPIFY_API_KEY ?? ''))
@@ -21,6 +24,8 @@ export class GeoapifyBudget extends DurableObject<BudgetEnv> {
       reverse: (point, timeoutMs = 5000) => this.provider.bounded(ms => new Geoapify(env.GEOAPIFY_API_KEY ?? '', undefined, ms).reverse(point), Date.now() + timeoutMs),
       candidates: (point, offset, timeoutMs) => this.provider.bounded(ms => discoverCandidates(env.GEOAPIFY_API_KEY ?? '', point, offset, ms), Date.now() + timeoutMs),
     })
+    this.attractionsProvider = new AttractionsDiscovery((point, category, deadline) =>
+      this.provider.bounded(ms => loadAttractionCategory(env.GEOAPIFY_API_KEY ?? '', point, category, ms), deadline))
   }
   private disabled(): Extract<BudgetReply, { ok: false }> | null {
     if (this.env.UPSTREAM_LOOKUPS_ENABLED !== 'true' || !this.env.GEOAPIFY_API_KEY || this.env.GEOAPIFY_API_KEY.startsWith('replace-with-')) {
@@ -55,5 +60,13 @@ export class GeoapifyBudget extends DurableObject<BudgetEnv> {
     const parsed = coordinatesSchema.safeParse(input)
     if (!parsed.success) return { ok: false, status: 400, code: 'INVALID_INPUT', message: 'Select a valid location.' }
     return this.nearbyProvider.discover(parsed.data)
+  }
+  async attractions(input: { lat: number; lon: number }): Promise<AttractionsReply> {
+    const disabled = this.disabled()
+    if (disabled) return disabled
+    if (this.env.ATTRACTIONS_LOOKUPS_ENABLED !== 'true') return { ok: false, status: 503, code: 'SERVICE_UNAVAILABLE', message: 'Attraction discovery is not enabled yet.' }
+    const parsed = coordinatesSchema.safeParse(input)
+    if (!parsed.success) return { ok: false, status: 400, code: 'INVALID_INPUT', message: 'Select a valid location.' }
+    return this.attractionsProvider.discover(parsed.data)
   }
 }

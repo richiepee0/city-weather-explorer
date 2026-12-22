@@ -7,6 +7,7 @@ import { NearbyPanel } from '../../src/features/nearby/NearbyPanel'
 import { LocationDashboard } from '../../src/features/weather/LocationDashboard'
 import { createQueryClient } from '../../src/app/query-client'
 import { nearbyFixture } from '../worker/nearby-fixtures'
+import { attractionsFixture } from '../worker/attractions-fixtures'
 import { resolvedFixture, weatherFixture } from '../worker/weather-fixtures'
 import { server } from '../mocks/server'
 
@@ -21,7 +22,8 @@ describe('nearby city comparisons', () => {
   it('shares units, isolates card failures, uses current-only weather and selects a city without geocoding', async () => {
     let discoveries = 0
     const scopes: string[] = [], select = vi.fn()
-    server.use(http.post('*/api/nearby-cities', () => { discoveries++; return HttpResponse.json(nearbyFixture()) }),
+    server.use(http.post('*/api/attractions', () => HttpResponse.json({ ...attractionsFixture(), places: [] })),
+      http.post('*/api/nearby-cities', () => { discoveries++; return HttpResponse.json(nearbyFixture()) }),
       http.post('*/api/weather', async ({ request }) => {
         const body = await request.json() as { descriptor: string; scope: string }; scopes.push(body.scope)
         if (body.descriptor === 'fixture-Kearny') return HttpResponse.json({ error: { code: 'PROVIDER_UNAVAILABLE', message: 'Fixture failure.' } }, { status: 502 })

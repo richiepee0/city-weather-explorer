@@ -11,5 +11,7 @@ Weather contracts cover validated origins/scopes, bounded provider parsing, part
 
 Run `npm test` for contracts/UI and `npm run test:e2e` for browser smoke tests. CI uses Node from `.node-version`. Add behavior-based fixtures and journeys alongside future features; do not add empty tests to satisfy tooling.
 
+Attraction tests cover named-result validation, optional fields/links, multi-category deduplication, radius/geography, partial/total failures, one-time renewal, local filters/pagination, cancellation, shared units/storage failure and request cooldowns. Queue tests bound concurrent nearby/attraction steps and ensure expired work never dispatches. A real workerd/SQLite journey runs the two sections concurrently and persists an attraction cooldown across restart. The Chromium journey checks keyboard filters, 320px layout, links without a personal origin, refresh recovery and city switching. Live provider quality and deployed acceptance remain separate checks.
+
 Nearby fixtures cover canonical point/boundary identities, neighborhood-parent exclusion, distance/radius, same-name cities, partial results and discovery limits. Real built-runtime tests also cover Places HTTP parsing through the existing shared Geoapify allowance and a Places cooldown surviving restart. The comparison browser journey checks current-only card queries, independent failure, shared units, keyboard city switching and narrow-screen overflow. No CI test uses real providers.
 

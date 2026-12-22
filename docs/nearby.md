@@ -38,7 +38,11 @@ Official contracts reviewed during implementation: [Places categories, paging an
 
 Fixtures cover canonical selected-city exclusion, Ironbound/point-versus-boundary identities, same-name distinct cities, duplicate points, recomputed radius, caps, cache expiry, sparse results, partial failures, deadline and Alaska/Hawaii/DC time zones. The Places adapter checks Canadian/Mexican/territory/neighborhood rejection, input shapes, response limits, redirects, timeouts and 429s. API tests cover signed selections, ordinary expiry, missing dependencies and same-origin boundaries. UI tests cover isolated card failure, shared units, stale-list retention and old-origin cancellation. The Chromium journey covers keyboard city switching, 320px layout, current-only requests and preference-only storage. Built workerd tests exercise actual RPC/SQLite accounting and a Places cooldown surviving restart; provider HTTP is intercepted.
 
-Deployed live discovery acceptance, dense/rural/border/Alaska/Hawaii/DC provider quality, account-meter reconciliation, uncached normalization latency and representative CPU profiling remain pending. Do not mark those passed from synthetic fixtures or dry runs. GPS UI and attractions remain later stories; no claim that all release gates are complete is made here.
+On December 21, 2026 a live preview Newark, NJ selection displayed five current-weather cards: Harrison (1.1 mi), East Newark (1.2 mi), Kearny (2.7 mi), East Orange (3.0 mi) and Irvington (3.0 mi). Weather loaded for all five, with the bounded-coverage message visible. The owner confirmed the displayed result. This is one deployed smoke journey, not proof of nationwide completeness or every acceptance scenario.
+
+The full deployed city-switch journey, dense/rural/border/Alaska/Hawaii/DC provider quality, account-meter reconciliation, uncached normalization latency and representative CPU profiling remain pending. Do not mark those passed from synthetic fixtures or dry runs. GPS UI remains later work; SCRUM-14 implements attraction browsing separately. No claim that all release gates are complete is made here.
+
+SCRUM-14 shares nearby/attraction provider steps through a bounded eight-slot FIFO in the same existing coordinator. Queue wait and pacing count toward each step's deadline; expired queued work never dispatches. This avoids initial section-load collisions without increasing the daily allowance or adding provider retries. See [attraction coordination and limits](attractions.md).
 
 ## Jira acceptance checklist
 

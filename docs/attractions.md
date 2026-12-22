@@ -1,0 +1,66 @@
+# Named attractions — SCRUM-14
+
+Tracked in [SCRUM-14](https://richiepee0.atlassian.net/jira/browse/SCRUM-14), implementing planning reference B09 and the relevant B07 unit/freshness behavior. Depends on the merged location/search work (SCRUM-10/SCRUM-11). References FR-08, FR-10 and E2E-09/E2E-10/E2E-12. Weather-based ranking (B10) and the GPS interface remain separate work.
+
+## Visitor behavior
+
+Selecting a supported location independently starts its forecast, nearby-city discovery and attractions. A responsive section below the forecast shows museums, parks and landmarks within 24,140.16 meters (15 miles), sorted by approximate straight-line distance. ZIP-origin distance is identified as starting at a representative point. Each record shows its source-supplied name, category labels, distance, address when usable, destination map/directions links and a source-supplied HTTPS website link when usable. No photographs, ratings, hours, prices, availability or indoor/outdoor classification are invented.
+
+All places, Museums, Parks and Landmarks filter the already loaded list; a record can belong to multiple categories. All places contains unique provider IDs, so category counts need not add up to its count. The initial twelve cards can be expanded twelve at a time without provider pagination or a new HTTP request. Shared units convert attraction distances alongside the selected/nearby weather. Only `cwe.units` persists; failed storage leaves session preferences usable.
+
+Initial loading, a successfully empty category, an unavailable category, partial discovery, total failure and a failed refresh retaining prior same-origin data have separate messages. Available attractions remain browsable if weather fails. Refreshing weather does not refresh attractions. Origin-specific query data stays in browser memory with a one-hour stale/retention policy and explicit manual refresh; focus/reconnect do not repeat discovery. Category changes make no requests. Obsolete frontend work is aborted; old device-origin attraction queries are removed after changing location. Expired descriptors are renewed at most once per request attempt through the existing endpoint without GPS, and a changed renewal origin is rejected.
+
+## Contract and source handling
+
+`POST /api/attractions` accepts only `{ "descriptor": "<signed origin>" }`. The Worker checks ordinary origin integrity/expiry, same-origin request rules, JSON media type, an 8 KiB body cap and a two-second read deadline before invoking the fixed coordinator. Caller URLs, coordinates and arbitrary categories are not accepted. Missing/disabled dependencies fail closed. Responses carry no-store headers, request ID, retrieval time, Geoapify/OSM attribution, limited coverage, partial status and unavailable categories. A total failure returns the existing sanitized error contract and Retry-After where applicable.
+
+The fixed Geoapify `/v2/places` adapter requests each category once, with `conditions=named`, proximity bias, the fixed circle and `limit=20`/`offset=0`. Category mappings are:
+
+| App category | Geoapify categories |
+| --- | --- |
+| Museums | `entertainment.museum` |
+| Parks | `leisure.park` and returned descendants |
+| Landmarks | `tourism.sights`, `tourism.attraction` and returned descendants |
+
+The adapter validates feature count/shape, names, coordinates, supported country/state and returned categories, recomputes distance and reapplies the radius. Unnamed, unusable, unsupported or out-of-radius records are excluded. Optional malformed address/website metadata is omitted rather than invented. Raw category identifiers are retained for future reviewed classification. Duplicate provider IDs merge category metadata, retaining a single card; a conflicting state or a representative-point difference over 100 meters is flagged and the later conflicting record is discarded. Different provider IDs are not merged solely because names match.
+
+Each HTTPS fetch/body read has at most five seconds and the remaining discovery deadline, a 512 KiB streamed cap and manual redirect rejection. Responses are normalized before crossing RPC or the HTTP boundary. No raw provider exception, key or full request URL is exposed or logged.
+
+Source-supplied website links require HTTPS and reject credentials, nonstandard ports, IP/local destinations and invalid URLs. Website ownership is not independently verified; the accessible label identifies the website as source-listed. Maps URLs use Google's documented fixed search/directions endpoints, `api=1`, and **only public attraction destination coordinates**. They never include selected/device origin, descriptors, Geoapify keys or Geoapify IDs used as Google IDs. No map iframe or background Google request is added. External anchors open separately with noreferrer/noopener. Opening an external link is a visitor action; the other site controls its own location requests and data handling.
+
+## Shared budget, concurrency and deployment
+
+All three category calls reserve from the existing `geoapify-geocoding-v1` instance and unchanged `budget-v1` counter: **100 Geoapify attempts per UTC day**, at least one second between starts, one provider request in flight, failed attempts charged and provider cooldowns persisted. Search, reverse lookup, nearby normalization and attractions therefore share one allowance. Three twenty-result category pages cost at most three application reservations; no paid plan, key, durable namespace or persistent location cache is introduced. Endpoint credits/account usage still require real dashboard reconciliation.
+
+Nearby and attraction discovery can run concurrently. Their individual bounded provider steps enter an eight-slot FIFO inside the same coordinator. Queue wait and pacing count against the caller's deadline, and queued work that expires is never dispatched later. Overflow returns recoverable 429 guidance instead of accumulating unlimited work. Direct geocoding retains its existing rejection/pacing behavior. This is coordination of authorized requests, not a provider retry or an increase in allowances.
+
+Attraction discovery starts a fifteen-second provider-work deadline after input validation. It attempts at most one page for each of three categories. A normal category failure permits the next category within that deadline; a provider 429 stops remaining calls and preserves previously retrieved places plus unavailable-category/retry metadata. No successful category produces a total-failure response just because another failed. If all attempted categories fail, a sanitized error is returned; successfully empty categories return empty data. Coverage is always labelled limited, because a bounded set of provider records does not prove exhaustive local coverage.
+
+The existing incoming limit stays at thirty requests/minute; initial search/selection plus selected weather, nearby discovery, five current cards and attractions uses up to ten incoming requests. A nearby-city switch adds up to eight more. Outbound Geoapify/weather daily caps and weather pacing remain unchanged.
+
+`ATTRACTIONS_LOOKUPS_ENABLED` is true for preview mode and false by default. Both the HTTP route and coordinator check the flag. The deployed preview host must receive the new RPC implementation before callers rely on it; no dashboard secret edit is required. Local builds, dry runs and CI do not establish live preview acceptance.
+
+Official references reviewed: [Geoapify Places categories, conditions, paging and pricing](https://apidocs.geoapify.com/docs/places), [Google Maps URL construction](https://developers.google.com/maps/documentation/urls/get-started). The application choices and limits above are engineering policy rather than provider guarantees.
+
+## Verification and remaining gates
+
+Contract fixtures cover names, null/missing optional fields, multi-category records, duplicates, unsupported geography, distance/radius, fixed hosts/categories/limits, oversized/stalled provider responses, HTTP failures and throttling. API fixtures cover verified origins, ordinary expiry, missing dependencies, input restrictions and no-store/source metadata. Client/UI tests cover one-time renewal, local filtering/pagination, links without a personal origin, unit/storage failures, empty versus unavailable categories, stale retention, cancellation, manual refresh and Retry-After.
+
+Built workerd tests use actual cross-Worker RPC and SQLite while intercepting provider HTTP. They run nearby and attractions concurrently, verify shared pacing, preserve partial categories, and prove an attraction 429 also blocks search across restart. Chromium tests cover a 320px layout, keyboard filters, links, unit consistency, refresh failure and city switching. These controlled tests spend no real provider credits and do not measure nationwide quality or production CPU/latency.
+
+**Pending:** merged/deployed preview acceptance with actual named attractions; usable major/smaller-town samples; dense/border/Alaska/Hawaii/DC data quality; native limiter behavior for a full journey; provider-account meter reconciliation; representative uncached latency and CPU profiling. Do not mark these as passed from fixture tests or deployment dry runs.
+
+## Jira description
+
+As a visitor, I want to browse named museums, parks and landmarks near my selected location so that I can find places to visit. Show usable place information and approximate distances, allow local category filtering, and keep available sections usable when a provider category or weather request fails.
+
+## Acceptance criteria
+
+1. Discover named museums, parks and landmarks within fifteen miles of a supported selected origin using three bounded, runtime-validated category requests.
+2. Exclude unusable, unnamed, unsupported and out-of-radius records. Deduplicate by provider identity while retaining category and attribution metadata.
+3. Display source-supplied name/category, approximate straight-line distance, address when available and usable information/map/directions links. Do not invent hours, photos, prices, ratings or availability.
+4. Filter and reveal additional loaded results locally, including multi-category records, without refetching. Apply shared miles/kilometers consistently and persist only unit preference.
+5. Distinguish loading, empty, unavailable-category, partial and total failure states. Keep attractions usable when weather fails and retain labelled same-origin data after refresh failure.
+6. Switch dependent origins correctly, cancel obsolete frontend requests and renew an expired location at most once without another GPS prompt.
+7. Enforce the existing shared quota, pacing/cooldowns, bounded coordination and deadline; keep credentials server-side and precise origin data out of URLs, logs and persistent storage.
+8. Pass contract, interface, built-runtime and Chromium checks, then record live preview and major/smaller-location acceptance separately before closing the story.

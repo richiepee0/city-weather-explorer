@@ -7,13 +7,13 @@ export class WeatherError extends Error {
   readonly retryAt: number
   constructor(message: string, code: string, retryAt = 0) { super(message); this.code = code; this.retryAt = retryAt }
 }
-export async function post(path: string, body: unknown, signal: AbortSignal) {
+export async function post(path: string, body: unknown, signal: AbortSignal, fallback = 'Weather could not be loaded. Please retry.') {
   const response = await fetch(path, { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(body), signal })
   const payload = await response.json().catch(() => null) as { error?: { code?: string; message?: string; retryAfterSeconds?: number } } | null
   if (!response.ok) {
     const raw = payload?.error?.retryAfterSeconds ?? Number(response.headers.get('Retry-After') ?? 0)
     const seconds = Number.isFinite(raw) ? Math.min(86400, Math.max(0, raw)) : 0
-    throw new WeatherError(payload?.error?.message ?? 'Weather could not be loaded. Please retry.', payload?.error?.code ?? 'SERVICE_UNAVAILABLE', Date.now() + seconds * 1000)
+    throw new WeatherError(payload?.error?.message ?? fallback, payload?.error?.code ?? 'SERVICE_UNAVAILABLE', Date.now() + seconds * 1000)
   }
   return payload as unknown
 }

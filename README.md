@@ -8,7 +8,7 @@ Work is tracked in Jira. The initial foundation was delivered under **SCRUM-8**;
 
 The React shell connects to a same-origin Cloudflare Worker at `/api/health`. The interface reports service availability and allows a manual retry. Unknown API routes return JSON errors rather than the SPA's HTML.
 
-The application supports US city/ZIP search, location selection, an Open-Meteo weather view with current conditions, the next 24 hours and a seven-day outlook, and nearby-city comparisons. Provider access uses shared request budgets and runtime configuration. The default/production build keeps provider access disabled and needs no Geoapify key or Cloudflare account to run locally. Browser geolocation and attractions remain later work. See [selected weather](docs/weather.md) and [nearby-city comparisons](docs/nearby.md) for contracts and validation gates.
+The application supports US city/ZIP search, location selection, an Open-Meteo weather view with current conditions, the next 24 hours and a seven-day outlook, nearby-city comparisons, and named attraction browsing by category. Provider access uses shared request budgets and runtime configuration. The default/production build keeps provider access disabled and needs no Geoapify key or Cloudflare account to run locally. Browser geolocation and weather-based attraction ranking remain later work. See [selected weather](docs/weather.md), [nearby-city comparisons](docs/nearby.md) and [attractions](docs/attractions.md) for contracts and validation gates.
 
 ## Prerequisites
 
@@ -143,5 +143,9 @@ The Word planning documents and wireframes remain review references in Jira. Pla
 
 `POST /api/nearby-cities` verifies the selected origin, normalizes bounded Places candidates to city-level identities, excludes the selected city/duplicates and returns up to five distance-sorted selections within 30 miles. Independent current-only weather cards share the unit preference and support city switching. [SCRUM-13](https://richiepee0.atlassian.net/jira/browse/SCRUM-13) and [the implementation notes](docs/nearby.md) record limits and pending live acceptance.
 
-Merge changes through reviewed pull requests after checks pass. CPU/quota profiling remains in progress under SCRUM-9. The location API (SCRUM-10), city/ZIP search interface (SCRUM-11) and selected weather (SCRUM-12, PR #9) are merged. The owner reported the weather deployment and live test looked good on December 21, 2026; broader release profiling/coverage checks remain separate. Nearby-city implementation is for review; its deployed acceptance, attractions, broader live coverage and production release remain pending. No paid-plan change is included.
+### Named attractions (SCRUM-14)
+
+`POST /api/attractions` verifies an origin and requests up to twenty named museums, parks and landmarks per category inside fifteen miles. A deduplicated list supports local category filtering, local pagination, shared distance units and destination-only external links. Nearby/attraction provider steps share a bounded FIFO and the unchanged Geoapify daily allowance. [SCRUM-14](https://richiepee0.atlassian.net/jira/browse/SCRUM-14) and [the contract/acceptance notes](docs/attractions.md) record operating limits and pending live acceptance.
+
+Merge changes through reviewed pull requests after checks pass. CPU/quota profiling remains in progress under SCRUM-9. Location/search (SCRUM-10/SCRUM-11), selected weather (SCRUM-12, PR #9) and nearby comparisons (SCRUM-13, PR #10) are merged. On December 21, 2026 the owner accepted the weather preview, and a live Newark check displayed Harrison, East Newark, Kearny, East Orange and Irvington with distances/current weather. The broader nearby/provider profiling and release gates remain separate. SCRUM-14 is implemented for review; its live acceptance, weather-based ranking, GPS UI and production release remain pending. No paid-plan change is included.
 

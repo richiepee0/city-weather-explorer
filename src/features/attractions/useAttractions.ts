@@ -1,0 +1,31 @@
+import { useCallback, useEffect, useRef, useSyncExternalStore } from 'react'
+import { useQuery, useQueryClient } from '@tanstack/react-query'
+import type { LocationResolveResponse } from '../../../shared/contracts/location'
+import { WeatherError, weatherIdentity } from '../weather/api'
+import { loadAttractions } from './api'
+
+export function useAttractions(selection: LocationResolveResponse) {
+  const reference = useRef(selection), cooldown = useRef(0)
+  const identity = weatherIdentity(selection), client = useQueryClient()
+  const query = useQuery({ queryKey: ['attractions', identity], staleTime: 3600000, gcTime: 3600000,
+    retry: false, refetchOnMount: false, refetchOnWindowFocus: false, refetchOnReconnect: false,
+    queryFn: async ({ signal }) => {
+      await Promise.resolve(); signal.throwIfAborted()
+      if (cooldown.current > Date.now()) throw new WeatherError('Please wait before refreshing places.', 'RATE_LIMITED', cooldown.current)
+      try {
+        const result = await loadAttractions(reference.current, signal); reference.current = result.selection
+        cooldown.current = result.attractions.meta.retryAfterSeconds ? Date.now() + result.attractions.meta.retryAfterSeconds * 1000 : 0
+        return result.attractions
+      } catch (error) { if (error instanceof WeatherError) cooldown.current = error.retryAt; throw error }
+    } })
+  const until = cooldown.current
+  const subscribe = useCallback((notify: () => void) => {
+    if (until <= Date.now()) return () => {}
+    const timer = setTimeout(notify, Math.min(2147483647, until - Date.now() + 10)); return () => clearTimeout(timer)
+  }, [until])
+  const limited = useSyncExternalStore(subscribe, useCallback(() => until > Date.now(), [until]), () => false)
+  useEffect(() => () => {
+    if (selection.location.kind === 'device') client.removeQueries({ queryKey: ['attractions', identity] })
+  }, [client, identity, selection.location.kind])
+  return { ...query, limited, refresh: () => { if (!limited && !query.isFetching) void query.refetch({ cancelRefetch: false }) } }
+}

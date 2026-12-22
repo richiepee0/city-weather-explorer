@@ -16,7 +16,10 @@ test('nearby discovery uses real RPC, the existing durable allowance and control
     const url = new URL(request.url)
     assert.equal(url.origin, 'https://api.geoapify.com')
     assert.equal(url.searchParams.get('apiKey'), testApiKey)
-    calls.push(url.pathname); started.push(Date.now())
+    calls.push(url.pathname)
+    const dispatchedAt = Number(request.headers.get('X-Test-Dispatched-At'))
+    assert.ok(Number.isFinite(dispatchedAt) && dispatchedAt > 0)
+    started.push(dispatchedAt)
     if (url.pathname === '/v2/places') {
       assert.equal(url.searchParams.get('limit'), '20'); assert.equal(url.searchParams.get('offset'), '0')
       if (limited) return new Response(null, { status: 429, headers: { 'Retry-After': '60' } })
@@ -35,7 +38,17 @@ test('nearby discovery uses real RPC, the existing durable allowance and control
     durableObjects: { GEOAPIFY_BUDGET: { className: 'GeoapifyBudget', scriptName: 'budget-host', useSQLite: true } },
     serviceBindings: { ASSETS: () => new Response('No assets', { status: 404 }) }, outboundService,
   }, { name: 'budget-host', compatibilityDate: '2026-12-18', cf: false, bindings,
-    modules: [{ type: 'ESModule', path: 'budget-host.mjs', contents: application }],
+    modules: [{ type: 'ESModule', path: 'budget-host.mjs', contents: `
+      import { GeoapifyBudget } from './budget-application.mjs';
+      // Test-only Worker dispatch timing, excluding host callback scheduling.
+      const nativeFetch = globalThis.fetch.bind(globalThis);
+      globalThis.fetch = (input, init) => {
+        const request = new Request(input, init);
+        request.headers.set('X-Test-Dispatched-At', String(Date.now()));
+        return nativeFetch(request);
+      };
+      export { GeoapifyBudget };
+    ` }, { type: 'ESModule', path: 'budget-application.mjs', contents: application }],
     durableObjects: { GEOAPIFY_BUDGET: { className: 'GeoapifyBudget', useSQLite: true } }, outboundService }] })
   let runtime = new Miniflare(options)
   const post = (path, body) => runtime.dispatchFetch(`https://example.test/api/${path}`, { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(body) })
@@ -53,7 +66,8 @@ test('nearby discovery uses real RPC, the existing durable allowance and control
       assert.ok(result.cities[0].distanceMeters > 1000 && result.cities[0].distanceMeters < 3000)
       assert.equal(result.meta.coverageLimited, true); assert.equal(response.headers.get('Cache-Control'), 'no-store')
       assert.equal(calls.length, 4)
-      for (let i = 1; i < started.length; i++) assert.ok(started[i] - started[i - 1] >= 900)
+      for (let i = 1; i < started.length; i++) assert.ok(started[i] - started[i - 1] >= 900,
+        `Worker dispatch gaps: ${JSON.stringify(started.slice(1).map((time, index) => time - started[index]))}`)
       const invalid = await post('nearby-cities', { descriptor: 'invalid' })
       assert.equal(invalid.status, 400); assert.equal(calls.length, 4)
     })
