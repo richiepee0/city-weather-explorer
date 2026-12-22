@@ -18,7 +18,10 @@ test('attractions and nearby discovery run together through the existing shared 
     const url = new URL(request.url)
     assert.equal(url.origin, 'https://api.geoapify.com'); assert.equal(url.searchParams.get('apiKey'), testApiKey)
     const category = url.searchParams.get('categories') ?? url.pathname
-    calls.push(category); starts.push(Date.now())
+    calls.push(category)
+    const dispatchedAt = Number(request.headers.get('X-Test-Dispatched-At'))
+    assert.ok(Number.isFinite(dispatchedAt) && dispatchedAt > 0)
+    starts.push(dispatchedAt)
     if (url.pathname === '/v2/places') {
       assert.equal(url.searchParams.get('limit'), '20'); assert.equal(url.searchParams.get('offset'), '0')
       if (category.startsWith('populated_place.')) return Response.json({ type: 'FeatureCollection', features: [feature('point-harrison', 'Harrison', ['populated_place.town'])] })
@@ -41,7 +44,18 @@ test('attractions and nearby discovery run together through the existing shared 
     durableObjects: { GEOAPIFY_BUDGET: { className: 'GeoapifyBudget', scriptName: 'budget-host', useSQLite: true } },
     serviceBindings: { ASSETS: () => new Response('No assets', { status: 404 }) }, outboundService,
   }, { name: 'budget-host', compatibilityDate: '2026-12-18', cf: false, bindings,
-    modules: [{ type: 'ESModule', path: 'budget-host.mjs', contents: application }],
+    modules: [{ type: 'ESModule', path: 'budget-host.mjs', contents: `
+      import { GeoapifyBudget } from './budget-application.mjs';
+      // Test-only instrumentation at the actual Worker dispatch boundary. Host
+      // callback receipt times include variable RPC/event-loop scheduling delay.
+      const nativeFetch = globalThis.fetch.bind(globalThis);
+      globalThis.fetch = (input, init) => {
+        const request = new Request(input, init);
+        request.headers.set('X-Test-Dispatched-At', String(Date.now()));
+        return nativeFetch(request);
+      };
+      export { GeoapifyBudget };
+    ` }, { type: 'ESModule', path: 'budget-application.mjs', contents: application }],
     durableObjects: { GEOAPIFY_BUDGET: { className: 'GeoapifyBudget', useSQLite: true } }, outboundService }] })
   let runtime = new Miniflare(options)
   const post = (path, body) => runtime.dispatchFetch(`https://example.test/api/${path}`, { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(body) })
@@ -58,7 +72,8 @@ test('attractions and nearby discovery run together through the existing shared 
       assert.deepEqual(places.places.find(place => place.id === 'fixture-memorial').categories, ['parks', 'landmarks'])
       assert.equal(places.meta.partial, false); assert.equal(places.meta.source.name, 'Geoapify')
       assert.equal(attractions.headers.get('Cache-Control'), 'no-store'); assert.equal(calls.length, 7)
-      for (let i = 1; i < starts.length; i++) assert.ok(starts[i] - starts[i - 1] >= 900)
+      for (let i = 1; i < starts.length; i++) assert.ok(starts[i] - starts[i - 1] >= 900,
+        `Worker dispatch gaps: ${JSON.stringify(starts.slice(1).map((time, index) => time - starts[index]))}; calls: ${JSON.stringify(calls)}`)
       assert.equal((await post('attractions', { descriptor: 'invalid' })).status, 400); assert.equal(calls.length, 7)
     })
     await t.test('a failed category leaves available places intact without provider retries', async () => {
