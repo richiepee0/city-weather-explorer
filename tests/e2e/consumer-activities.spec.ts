@@ -22,7 +22,7 @@ async function setup(page: Page, brokenPhoto = false) {
   await page.route('**/api/attractions', route => { calls.places++; return route.fulfill({ json: data }) })
   await page.route('**/api/nearby-cities', route => route.fulfill({ json: { ...nearbyFixture(), cities: [] } }))
   await page.route(imageUrl, route => brokenPhoto ? route.fulfill({ status: 404 }) : route.fulfill({ contentType: 'image/png',
-    body: Buffer.from('iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mP8/x8AAwMCAO+a2S8AAAAASUVORK5CYII=', 'base64') }))
+    body: Buffer.from('iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mP8/x8AAwMCAO+ip1sAAAAASUVORK5CYII=', 'base64') }))
   await page.goto('/'); await page.getByRole('textbox', { name: 'Find your city' }).fill('Newark')
   await page.getByRole('button', { name: 'Search', exact: true }).click()
   await page.getByRole('button', { name: 'Newark, NJ →', exact: true }).click()

@@ -15,7 +15,7 @@ The product answers **“Where could I go nearby, and why does it suit this weat
 - Mobile reading and visual order is weather → activities → city comparison. Desktop keeps the comparison beside the primary content.
 - Six distinct activity cards appear initially. Six more can be revealed locally. Category counts, ranking and pagination operate on the reconciled list.
 - Museums, parks, landmarks and **Zoos** are supported. Zoo discovery uses Geoapify’s documented `entertainment.zoo` category.
-- Every card explains its forecast relationship. Matching venues say **Why this fits**; opposite settings say **Plan with care**; unclear settings and incomplete/stale/failed forecasts say the fit is unconfirmed or unavailable. Filter/order/unit changes use the same data and make no provider request.
+- Every card explains its forecast relationship. Matching venues say **Why this fits**; outdoor visits in adverse weather say **Plan with care**, while museums in an outdoor-friendly window remain an **Indoor alternative**; unclear settings and incomplete/stale/failed forecasts say the fit is unconfirmed or unavailable. Filter/order/unit changes use the same data and make no provider request.
 
 ## Venue identity and consistent ranking
 

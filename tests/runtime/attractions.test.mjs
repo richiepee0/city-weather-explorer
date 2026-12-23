@@ -8,14 +8,25 @@ import { providerPlace, testApiKey, testSecret } from '../worker/location-fixtur
 
 test('attractions and nearby discovery run together through the existing shared RPC budget', async t => {
   const calls = [], starts = []
-  let failParks = false, throttle = false
+  let failParks = false, throttle = false, includePhoto = false
+  const mediaCalls = []
   const application = readFileSync('.cloudflare/output/v1/workers/default/bundle/index.js', 'utf8')
   const persistence = mkdtempSync(join(tmpdir(), 'attractions-budget-'))
   const bindings = { UPSTREAM_LOOKUPS_ENABLED: 'true', NEARBY_LOOKUPS_ENABLED: 'true', ATTRACTIONS_LOOKUPS_ENABLED: 'true', GEOAPIFY_API_KEY: testApiKey, LOCATION_SIGNING_SECRET: testSecret }
   const feature = (id, name, categories) => ({ properties: { place_id: id, name, country_code: 'us', state_code: 'NJ',
-    lat: 40.74, lon: -74.17, categories } })
+    lat: 40.74, lon: -74.17, categories, ...(includePhoto && categories.includes('entertainment.museum') ? { datasource: { raw: { wikidata: 'Q1' } } } : {}) } })
   const outboundService = request => {
     const url = new URL(request.url)
+    if (url.hostname === 'www.wikidata.org') {
+      mediaCalls.push(url.hostname); assert.equal(url.searchParams.get('ids'), 'Q1')
+      return Response.json({ entities: { Q1: { claims: { P18: [{ mainsnak: { datavalue: { value: 'Fixture.jpg', type: 'string' } } }] } } } })
+    }
+    if (url.hostname === 'commons.wikimedia.org') {
+      mediaCalls.push(url.hostname); assert.equal(url.searchParams.get('titles'), 'File:Fixture.jpg')
+      return Response.json({ query: { pages: [{ title: 'File:Fixture.jpg', imageinfo: [{ thumburl: 'https://upload.wikimedia.org/wikipedia/commons/thumb/a/ab/Fixture.jpg/640px-Fixture.jpg',
+        descriptionurl: 'https://commons.wikimedia.org/wiki/File:Fixture.jpg', mime: 'image/jpeg', extmetadata: { Artist: { value: '<b>Fixture Author</b>' }, LicenseShortName: { value: 'CC BY-SA 4.0' },
+          LicenseUrl: { value: 'https://creativecommons.org/licenses/by-sa/4.0' } } }] }] } })
+    }
     assert.equal(url.origin, 'https://api.geoapify.com'); assert.equal(url.searchParams.get('apiKey'), testApiKey)
     const category = url.searchParams.get('categories') ?? url.pathname
     calls.push(category)
@@ -84,13 +95,22 @@ test('attractions and nearby discovery run together through the existing shared 
       assert.deepEqual(places.meta.unavailable, ['parks']); assert.equal(places.meta.partial, true)
       assert.ok(places.places.some(place => place.id === 'fixture-museum')); assert.equal(calls.length, 12)
     })
+    await t.test('venue-linked photo metadata crosses real RPC with credits without consuming Geoapify reservations', async () => {
+      includePhoto = true; failParks = false
+      const response = await post('attractions', { descriptor }); assert.equal(response.status, 200)
+      const places = await response.json(), museum = places.places.find(place => place.id === 'fixture-museum')
+      assert.equal(museum.photo.author, 'Fixture Author'); assert.equal(museum.photo.license, 'CC BY-SA 4.0')
+      assert.equal(museum.photo.licenseUrl, 'https://creativecommons.org/licenses/by-sa/4.0/')
+      assert.deepEqual(mediaCalls, ['www.wikidata.org', 'commons.wikimedia.org'])
+      assert.equal(calls.length, 16); includePhoto = false
+    })
     await t.test('an attraction 429 persists the same cooldown used by search and survives restart', async () => {
       throttle = true
       const first = await post('attractions', { descriptor }); assert.equal(first.status, 429)
-      assert.equal(first.headers.get('Retry-After'), '60'); assert.equal(calls.length, 13)
+      assert.equal(first.headers.get('Retry-After'), '60'); assert.equal(calls.length, 17)
       await runtime.dispose(); runtime = new Miniflare(options)
       const blocked = await post('locations/search', { type: 'city', query: 'Newark' })
-      assert.equal(blocked.status, 429); assert.ok(Number(blocked.headers.get('Retry-After')) > 50); assert.equal(calls.length, 13)
+      assert.equal(blocked.status, 429); assert.ok(Number(blocked.headers.get('Retry-After')) > 50); assert.equal(calls.length, 17)
     })
   } finally { await runtime.dispose(); rmSync(persistence, { recursive: true, force: true }) }
 })

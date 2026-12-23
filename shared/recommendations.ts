@@ -82,19 +82,22 @@ export function orderAttractions(places: Attraction[], preference: 'indoor' | 'o
 
 export function forecastReasons(forecast: Extract<RecommendationForecast, { status: 'available' }>, units: Units) {
   const temperature = (value: number) => `${Math.round(units === 'imperial' ? value * 9 / 5 + 32 : value)}${units === 'imperial' ? '°F' : '°C'}`
+  const low = temperature(forecast.minFeelsLikeC), high = temperature(forecast.maxFeelsLikeC)
+  const feels = low === high ? low : `${low}–${high}`
   return forecast.reasons.map(reason => reason === 'wind' ? `wind up to ${windLabel(forecast.peakWindMs, units)}` : reason === 'precipitation' ? `rain or snow chance up to ${Math.round(forecast.peakPrecipitation)}%`
     : reason === 'cold' ? `feels like as low as ${temperature(forecast.minFeelsLikeC)}`
       : reason === 'heat' ? `feels like as high as ${temperature(forecast.maxFeelsLikeC)}`
         : reason === 'thunderstorm' ? 'thunderstorms forecast' : reason === 'wintry' ? 'snow or freezing precipitation forecast'
-          : `rain or snow chance up to ${Math.round(forecast.peakPrecipitation)}%, wind up to ${windLabel(forecast.peakWindMs, units)}, and feels like ${temperature(forecast.minFeelsLikeC)} to ${temperature(forecast.maxFeelsLikeC)}`)
+          : `rain/snow chance up to ${Math.round(forecast.peakPrecipitation)}%, wind ${windLabel(forecast.peakWindMs, units)}, feels like ${feels}`)
 }
 export function attractionExplanation(place: Attraction, forecast: RecommendationForecast, units: Units) {
   const setting = attractionSetting(place)
   if (forecast.status !== 'available') return 'Weather fit is unavailable until a complete, fresh forecast is ready. You can still check this place and its opening hours.'
   const context = forecastReasons(forecast, units).join('; ') || 'no clear indoor or outdoor weather preference'
-  if (setting === 'unknown') return `Weather fit is unconfirmed: this place’s indoor/outdoor setting is unclear. Next three forecast hours: ${context}. Check facilities before visiting.`
+  if (setting === 'unknown') return `Weather fit is unconfirmed: indoor/outdoor facilities aren’t verified. Next three forecast hours: ${context}. Check the venue before choosing.`
   const kind = place.categories.includes('zoos') ? 'zoo visit is usually outdoors' : setting === 'indoor' ? 'museum is a possible indoor visit' : 'park visit is usually outdoors'
   if (setting === forecast.preference) return `Why this fits: this ${kind}; ${context} in the next three forecast hours. Check opening hours and facilities before setting off.`
+  if (setting === 'indoor' && forecast.preference === 'outdoor') return `Indoor alternative: a museum visit can still suit your plans. ${context} in the next three forecast hours. Confirm facilities and hours.`
   if (forecast.preference) return `Plan with care: this ${kind}; ${context} in the next three forecast hours. ${forecast.preference === 'indoor' ? 'An indoor option may be more comfortable.' : 'An outdoor option may suit the forecast better.'}`
   return `Consider this place: this ${kind}. Next three forecast hours: ${context}. Check local conditions and opening hours.`
 }

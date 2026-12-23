@@ -15,13 +15,16 @@ const metadataText = (value: string) => value.replace(/<[^>]*>/gu, '').replace(/
     const code = digits.toLowerCase().startsWith('x') ? parseInt(digits.slice(1), 16) : Number(digits)
     return code >= 32 && code <= 0x10ffff && !(code >= 0xd800 && code <= 0xdfff) ? String.fromCodePoint(code) : ''
   }).replace(/\s+/gu, ' ').trim()
-const entitiesSchema = z.object({ entities: z.record(z.string(), z.object({ claims: z.object({ P18: z.array(z.object({
+const entitiesSchema = z.object({ entities: z.record(z.string(), z.unknown()) })
+const entitySchema = z.object({ claims: z.object({ P18: z.array(z.unknown()).max(100).optional() }).optional() })
+const imageClaimSchema = z.object({
   rank: z.string().optional(), mainsnak: z.object({ datavalue: z.object({ value: z.string(), type: z.literal('string') }) }),
-})).max(100).optional() }).optional() })) })
-const filesSchema = z.object({ query: z.object({ pages: z.array(z.object({ title: z.string(), imageinfo: z.array(z.object({
+})
+const filesSchema = z.object({ query: z.object({ pages: z.array(z.unknown()).max(50) }) })
+const fileSchema = z.object({ title: z.string(), imageinfo: z.array(z.object({
   thumburl: z.string().optional(), descriptionurl: z.string(), mime: z.string(),
   extmetadata: z.record(z.string(), z.object({ value: z.string() })),
-})).max(1).optional() })).max(50) }) })
+})).max(1).optional() })
 
 // Optional media enrichment uses exact source-supplied venue references, never
 // name/image search. Metadata-only caches contain no visitor origin or identity.
@@ -74,7 +77,11 @@ export class AttractionPhotos {
         const parsed = entitiesSchema.safeParse(await this.request('www.wikidata.org', { action: 'wbgetentities', ids: batch.join('|'), props: 'claims' }, deadline))
         if (!parsed.success) break
         for (const id of batch) {
-          const images = (parsed.data.entities[id]?.claims?.P18 ?? []).filter(image => image.rank !== 'deprecated')
+          const entity = entitySchema.safeParse(parsed.data.entities[id])
+          const images = (entity.success ? entity.data.claims?.P18 ?? [] : []).flatMap(raw => {
+            const image = imageClaimSchema.safeParse(raw)
+            return image.success && image.data.rank !== 'deprecated' ? [image.data] : []
+          })
             .sort((a, b) => Number(b.rank === 'preferred') - Number(a.rank === 'preferred') || compareText(a.mainsnak.datavalue.value, b.mainsnak.datavalue.value))
           const file = images.map(image => commonsFileSchema.safeParse(`File:${image.mainsnak.datavalue.value}`)).find(value => value.success)
           this.put(this.entities, id, file?.success ? file.data : null)
@@ -88,15 +95,16 @@ export class AttractionPhotos {
         const parsed = filesSchema.safeParse(await this.request('commons.wikimedia.org', { action: 'query', titles: batch.join('|'), prop: 'imageinfo',
           iiprop: 'url|mime|extmetadata', iiurlwidth: '640', iiextmetadatafilter: 'Artist|LicenseShortName|LicenseUrl|Restrictions' }, deadline))
         if (!parsed.success) break
+        const pages = parsed.data.query.pages.flatMap(raw => { const page = fileSchema.safeParse(raw); return page.success ? [page.data] : [] })
         for (const file of batch) {
-          const page = parsed.data.query.pages.find(page => page.title.replace(/_/gu, ' ') === file.replace(/_/gu, ' ')), info = page?.imageinfo?.[0]
+          const page = pages.find(page => page.title.replace(/_/gu, ' ') === file.replace(/_/gu, ' ')), info = page?.imageinfo?.[0]
           let photo: Photo | null = null
           if (info && ['image/jpeg', 'image/png', 'image/webp'].includes(info.mime) && !info.extmetadata.Restrictions?.value) {
             const license = info.extmetadata.LicenseShortName?.value as Photo['license']
-            const expected = licenseUrls[license], supplied = info.extmetadata.LicenseUrl?.value?.replace(/^http:/u, 'https:')
+            const expected = licenseUrls[license], supplied = info.extmetadata.LicenseUrl?.value?.replace(/^http:/u, 'https:').replace(/\/$/u, '')
             // A recognized licence and its matching URL are both required. Metadata
             // HTML is reduced to plain text, never inserted as markup.
-            if (expected && supplied === expected) {
+            if (expected && supplied === expected.replace(/\/$/u, '')) {
               const value = attractionPhotoSchema.safeParse({ url: info.thumburl, pageUrl: info.descriptionurl,
                 author: metadataText(info.extmetadata.Artist?.value ?? ''), license, licenseUrl: expected })
               if (value.success) photo = value.data

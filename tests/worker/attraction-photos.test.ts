@@ -10,6 +10,18 @@ function fileResponse(overrides = {}) {
     extmetadata: { Artist: { value: '<a href="https://example.org">Fixture Author &amp; Co</a>' }, LicenseShortName: { value: photo.license }, LicenseUrl: { value: photo.licenseUrl } }, ...overrides }] }] } }
 }
 describe('bounded exact-venue photo enrichment', () => {
+  it('accepts the same recognized licence URL with or without its conventional trailing slash', async () => {
+    const data = fileResponse(); data.query.pages[0].imageinfo[0].extmetadata.LicenseUrl.value = 'http://creativecommons.org/licenses/by-sa/4.0'
+    const fetcher = vi.fn<typeof fetch>(async () => Response.json(data))
+    expect((await new AttractionPhotos(fetcher).enrich([attractionFixture('a', { commonsFile: 'File:Fixture.jpg' })]))[0].photo).toEqual(photo)
+  })
+  it('keeps usable photos when another entity has a no-value image claim or malformed file metadata', async () => {
+    const fetcher = vi.fn<typeof fetch>(async input => new URL(String(input)).hostname === 'www.wikidata.org'
+      ? Response.json({ entities: { Q1: { claims: { P18: [{ mainsnak: { datavalue: { value: 'Fixture.jpg', type: 'string' } } }] } }, Q2: { claims: { P18: [{ mainsnak: { snaktype: 'novalue' } }] } } } })
+      : Response.json({ query: { pages: [...fileResponse().query.pages, { title: 42, imageinfo: 'invalid' }] } }))
+    const result = await new AttractionPhotos(fetcher).enrich([attractionFixture('a', { wikidata: 'Q1' }), attractionFixture('b', { wikidata: 'Q2' })])
+    expect(result[0].photo).toEqual(photo); expect(result[1].photo).toBeUndefined()
+  })
   it('resolves a source entity image, validates licence/credit, caches metadata and never sends viewer coordinates', async () => {
     const fetcher = vi.fn<typeof fetch>(async input => new URL(String(input)).hostname === 'www.wikidata.org'
       ? Response.json({ entities: { Q1: { claims: { P18: [{ rank: 'normal', mainsnak: { datavalue: { value: 'Fixture.jpg', type: 'string' } } }] } } } })
