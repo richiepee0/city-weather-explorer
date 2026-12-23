@@ -41,7 +41,7 @@ test('a one-time emulated browser position loads the full dashboard with keyboar
   await page.getByRole('button', { name: 'Use my location', exact: true }).focus(); await page.keyboard.press('Enter')
   await expect(page.getByRole('heading', { name: 'Weather in Newark, NJ' })).toBeFocused()
   await expect(page.getByText(/Using your device location, which may be approximate/)).toBeVisible()
-  await expect(page.getByText('Good weather fit · Indoors', { exact: true })).toBeVisible()
+  await expect(page.getByText('Good weather fit · Possible indoor visit', { exact: true })).toBeVisible()
   await expect(page.getByRole('heading', { name: 'Nearby cities', exact: true })).toBeVisible()
   expect(resolves).toBe(1); expect(weatherCalls).toBe(1); expect(attractionCalls).toBe(1)
   await page.getByRole('button', { name: '°C', exact: true }).click()

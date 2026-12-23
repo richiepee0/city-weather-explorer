@@ -1,6 +1,8 @@
 # City Weather Explorer
 
-Find somewhere nearby that fits the weather: discover unique museums, parks, landmarks and zoos, understand each weather recommendation, and choose a place to visit. A US-focused React and Cloudflare Worker application with city, ZIP and one-time device-location search.
+Find somewhere nearby that fits the weather: discover unique attractions, restaurants, spas and nail salons, understand each weather suggestion, and choose a place to visit. A US-focused React and Cloudflare Worker application with city, ZIP and one-time device-location search.
+
+SCRUM-19 adds separately loaded dining/self-care categories and exact venue photo enrichment through Place Details and source-linked Wikipedia/Wikidata/Commons. See [description, acceptance criteria, request limits and live photo acceptance](docs/venue-photos-and-self-care.md). Real-photo coverage remains a deployed acceptance gate; photos visible elsewhere online are not automatically available from these sources.
 
 Work is tracked in Jira. The initial foundation was delivered under **SCRUM-8**; **SCRUM-9** tracks preview hosting and request-budget validation. **SCRUM-10** adds the location API.
 

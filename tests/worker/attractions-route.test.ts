@@ -19,6 +19,26 @@ function fixture() {
   return { env, attractions }
 }
 describe('attraction API boundary', () => {
+  it('passes only a validated selected category and protects the photo route with the same verified origin', async () => {
+    const descriptor = (await new LocationReferences(testSecret).issue(testOrigin, 'origin')).reference
+    const { env, attractions } = fixture()
+    expect((await handleRequest(post({ descriptor, category: 'spas' }), assets, env)).status).toBe(200)
+    expect(attractions).toHaveBeenCalledWith(testOrigin.place.coordinates, 'spas')
+    const attractionPhoto = vi.fn().mockResolvedValue({ ok: true, result: { placeId: 'known-venue', photo: null } })
+    env.GEOAPIFY_BUDGET = { getByName: () => ({ search: vi.fn(), reverse: vi.fn(), attractionPhoto }) }
+    const response = await handleRequest(post({ descriptor, placeId: 'known-venue' }, {}, '/photo'), assets, env)
+    expect(response.status).toBe(200); expect(await response.json()).toEqual({ placeId: 'known-venue', photo: null })
+    expect(response.headers.get('Cache-Control')).toBe('no-store')
+    expect(attractionPhoto).toHaveBeenCalledWith(testOrigin.place.coordinates, 'known-venue')
+    attractionPhoto.mockClear()
+    for (const request of [post({ descriptor: 'invalid', placeId: 'known-venue' }, {}, '/photo'),
+      post({ descriptor, placeId: 'known-venue', url: 'https://example.org' }, {}, '/photo'),
+      post({ descriptor, placeId: 'known-venue' }, { Origin: 'https://other.test' }, '/photo'),
+      post({ descriptor, placeId: 'known-venue' }, {}, '/photo?location=x')]) {
+      expect((await handleRequest(request, assets, env)).status).toBeGreaterThanOrEqual(400)
+    }
+    expect(attractionPhoto).not.toHaveBeenCalled()
+  })
   it('uses the verified origin and returns a validated no-store result with attribution', async () => {
     const descriptor = (await new LocationReferences(testSecret).issue(testOrigin, 'origin')).reference
     const { env, attractions } = fixture(), response = await handleRequest(post({ descriptor }), assets, env)

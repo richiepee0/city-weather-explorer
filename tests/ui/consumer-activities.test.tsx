@@ -25,6 +25,30 @@ it('renders a credited, lazy venue image with no referrer and an honest fallback
   expect(screen.queryByRole('img')).not.toBeInTheDocument()
   expect(screen.getByText('Museum illustration')).toBeInTheDocument(); expect(screen.getByText('Venue photo unavailable')).toBeInTheDocument()
 })
+it('loads dining/self-care only on selection, resolves photos separately and reuses category and photo data', async () => {
+  const categories: (string | undefined)[] = [], photos: string[] = []
+  server.use(http.post('*/api/attractions', async ({ request }) => {
+    const { category } = await request.json() as { category?: 'restaurants' | 'spas' | 'nails' }; categories.push(category)
+    const data = attractionsFixture()
+    if (category) data.places = [attractionFixture(category, { name: `Fixture ${category}`, categories: [category],
+      sourceCategories: [category === 'restaurants' ? 'catering.restaurant' : category === 'spas' ? 'service.beauty.spa' : 'service.beauty'] })]
+    return HttpResponse.json(data)
+  }), http.post('*/api/attractions/photo', async ({ request }) => {
+    const { placeId } = await request.json() as { placeId: string }; photos.push(placeId)
+    return HttpResponse.json({ placeId, photo })
+  }))
+  const client = createQueryClient(); clients.push(client)
+  render(<QueryClientProvider client={client}><AttractionsPanel selection={resolvedFixture()} units="imperial" forecast={recommendationWeather()} /></QueryClientProvider>)
+  await screen.findByRole('heading', { name: 'Fixture Museum' }); expect(categories).toEqual([undefined])
+  for (const [label, category] of [['Restaurants', 'restaurants'], ['Spas', 'spas'], ['Manicure & pedicure', 'nails']]) {
+    await userEvent.click(screen.getByRole('button', { name: new RegExp(`^${label}`) }))
+    await screen.findByRole('heading', { name: `Fixture ${category}` })
+    expect(await screen.findByRole('img', { name: `Fixture ${category}` })).toHaveAttribute('src', photo.url)
+  }
+  await userEvent.click(screen.getByRole('button', { name: /^Restaurants/ })); await screen.findByRole('heading', { name: 'Fixture restaurants' })
+  expect(categories).toEqual([undefined, 'restaurants', 'spas', 'nails'])
+  expect(photos.filter(value => value === 'restaurants')).toHaveLength(1)
+})
 it('shows each venue once, explains its weather fit and includes local zoo filters without refetching', async () => {
   const weather = recommendationWeather(); weather.hourly.forEach(hour => { hour.precipitationChance = 75 })
   const data = attractionsFixture(); data.places = [attractionFixture('node', { photo }),
@@ -44,6 +68,41 @@ it('shows each venue once, explains its weather fit and includes local zoo filte
   expect(screen.queryByRole('heading', { name: 'Fixture Museum' })).not.toBeInTheDocument()
   expect(within(region).getAllByRole('listitem')).toHaveLength(1)
   expect(screen.getByText('Zoo illustration')).toBeInTheDocument()
-  await userEvent.click(screen.getByRole('button', { name: /^All places/ }))
+  await userEvent.click(screen.getByRole('button', { name: /^Attractions/ }))
   expect(within(region).getAllByRole('listitem')).toHaveLength(2); expect(calls).toBe(1)
+})
+it('rechecks photos after refreshing the place list following a coordinator registry restart', async () => {
+  let lists = 0, photos = 0
+  server.use(http.post('*/api/attractions', () => {
+    const data = attractionsFixture(); data.places = [attractionFixture()]
+    data.meta.retrievedAt = new Date(Date.now() + lists++).toISOString()
+    return HttpResponse.json(data)
+  }), http.post('*/api/attractions/photo', async ({ request }) => {
+    const { placeId } = await request.json() as { placeId: string }; photos++
+    return lists === 1 ? HttpResponse.json({ error: { code: 'INVALID_INPUT', message: 'Refresh places before requesting this venue photo.' } }, { status: 400 })
+      : HttpResponse.json({ placeId, photo })
+  }))
+  const client = createQueryClient(); clients.push(client)
+  render(<QueryClientProvider client={client}><AttractionsPanel selection={resolvedFixture()} units="imperial" /></QueryClientProvider>)
+  await screen.findByText('Refresh places to find this photo')
+  await userEvent.click(screen.getByRole('button', { name: /^Refresh places$/ }))
+  expect(await screen.findByRole('img', { name: 'Fixture Museum' })).toHaveAttribute('src', photo.url)
+  expect(photos).toBe(2)
+})
+it('gives the photo retry button a visible-text-compatible accessible name and recovers without reloading places', async () => {
+  let photos = 0
+  const data = attractionsFixture(); data.places = [attractionFixture()]
+  server.use(http.post('*/api/attractions', () => HttpResponse.json(data)),
+    http.post('*/api/attractions/photo', async ({ request }) => {
+      const { placeId } = await request.json() as { placeId: string }
+      return ++photos === 1 ? HttpResponse.json({ error: { code: 'SERVICE_UNAVAILABLE', message: 'Try later.' } }, { status: 503 })
+        : HttpResponse.json({ placeId, photo })
+    }))
+  const client = createQueryClient(); clients.push(client)
+  render(<QueryClientProvider client={client}><AttractionsPanel selection={resolvedFixture()} units="imperial" /></QueryClientProvider>)
+  const retry = await screen.findByRole('button', { name: 'Try photo again for Fixture Museum' })
+  expect(retry).toHaveTextContent('Try photo again')
+  await userEvent.click(retry)
+  expect(await screen.findByRole('img', { name: 'Fixture Museum' })).toHaveAttribute('src', photo.url)
+  expect(photos).toBe(2)
 })

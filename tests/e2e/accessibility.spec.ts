@@ -79,7 +79,7 @@ for (const width of [320, 768, 1280]) test(`full attraction journey reflows and 
   const before = { weather: state.weather, places: state.places }
   await places.getByRole('button', { name: /^Museums/ }).click()
   await expect(places.getByRole('listitem')).toHaveCount(2)
-  await places.getByRole('button', { name: /^All places/ }).click()
+  await places.getByRole('button', { name: /^Attractions/ }).click()
   for (const count of [12, 18, 20]) {
     await places.getByRole('button', { name: /^Show more places/ }).click()
     await expect(places.getByRole('listitem')).toHaveCount(count)

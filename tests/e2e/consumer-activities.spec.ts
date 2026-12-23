@@ -52,12 +52,12 @@ test('mobile planning shows unique explained choices, credited imagery and local
   await expect(places.getByRole('heading', { name: 'Fixture Zoo', exact: true })).toBeVisible()
   await expect(places.getByText('Zoo illustration', { exact: true })).toBeVisible()
   for (let index = 0; index < 2; index++) {
-    await places.getByRole('button', { name: /^All places/ }).click()
+    await places.getByRole('button', { name: /^Attractions/ }).click()
     await expect(places.getByRole('listitem')).toHaveCount(3)
     await expect(places.getByRole('listitem').first().getByRole('heading')).toHaveText('Fixture Museum')
     await places.getByRole('button', { name: /^Museums/ }).click(); await expect(places.getByRole('listitem')).toHaveCount(1)
   }
-  await places.getByRole('button', { name: /^All places/ }).click()
+  await places.getByRole('button', { name: /^Attractions/ }).click()
   await page.getByRole('button', { name: '°C', exact: true }).click()
   expect(calls).toEqual({ weather: 1, places: 1 })
   expect(await page.evaluate(() => document.documentElement.scrollWidth <= document.documentElement.clientWidth)).toBe(true)

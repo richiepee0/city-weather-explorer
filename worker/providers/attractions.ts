@@ -1,4 +1,4 @@
-import { attractionCategories, type Attraction, type AttractionCategory, type AttractionsData } from '../../shared/contracts/attractions'
+import { defaultAttractionCategories, type Attraction, type AttractionCategory, type AttractionsData } from '../../shared/contracts/attractions'
 import { ApiFault } from '../http'
 import type { AttractionPage } from './attraction-places'
 import { uniqueAttractions } from '../../shared/attraction-identity'
@@ -10,12 +10,12 @@ export class AttractionsDiscovery {
   private readonly category: (origin: { lat: number; lon: number }, category: AttractionCategory, deadline: number) => Promise<AttractionPage>
   private readonly now: () => number
   constructor(category: AttractionsDiscovery['category'], now = Date.now) { this.category = category; this.now = now }
-  async discover(origin: { lat: number; lon: number }): Promise<AttractionsReply> {
+  async discover(origin: { lat: number; lon: number }, selected?: AttractionCategory): Promise<AttractionsReply> {
     const deadline = this.now() + 15000, places: Attraction[] = []
     const unavailable: AttractionCategory[] = [], errors: ApiFault[] = []
     const reasons = new Set<AttractionsData['reasons'][number]>(['source_coverage'])
     let completed = 0, partial = false
-    for (const category of attractionCategories) {
+    for (const category of selected ? [selected] : defaultAttractionCategories) {
       try {
         if (errors.some(error => error.status === 429)) { unavailable.push(category); continue }
         if (this.now() >= deadline) throw new ApiFault(504, 'PROVIDER_TIMEOUT', 'Attraction discovery reached its time limit.')

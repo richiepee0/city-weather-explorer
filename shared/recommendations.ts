@@ -63,6 +63,9 @@ export function attractionSetting(place: Attraction): Setting {
   // Positive mappings require the source category and a single app category.
   if (uncertainNames.test(place.name)) return 'unknown'
   const has = (root: string) => place.sourceCategories.some(category => category === root || category.startsWith(`${root}.`))
+  const dining = place.categories.includes('restaurants') && has('catering.restaurant')
+  const selfCare = place.categories.includes('nails') && has('service.beauty') || place.categories.includes('spas') && has('service.beauty.spa')
+  if ((dining || selfCare) && !has('leisure') && !has('entertainment') && !has('natural')) return 'indoor'
   const museum = has('entertainment.museum'), park = has('leisure.park'), zoo = has('entertainment.zoo')
   if (museum && (park || zoo) || park && zoo) return 'unknown'
   if (museum && place.sourceCategories.some(category => /^(?:leisure\.|natural\.|camping\.|entertainment\.(?:planetarium|zoo|aquarium|theme_park|activity_park)(?:\.|$))/u.test(category))) return 'unknown'
@@ -95,9 +98,10 @@ export function attractionExplanation(place: Attraction, forecast: Recommendatio
   if (forecast.status !== 'available') return 'Weather fit is unavailable until a complete, fresh forecast is ready. You can still check this place and its opening hours.'
   const context = forecastReasons(forecast, units).join('; ') || 'no clear indoor or outdoor weather preference'
   if (setting === 'unknown') return `Weather fit is unconfirmed: indoor/outdoor facilities aren’t verified. Next three forecast hours: ${context}. Check the venue before choosing.`
-  const kind = place.categories.includes('zoos') ? 'zoo visit is usually outdoors' : setting === 'indoor' ? 'museum is a possible indoor visit' : 'park visit is usually outdoors'
+  const indoorVisit = place.categories.includes('nails') ? 'a manicure or pedicure' : place.categories.includes('spas') ? 'a spa visit' : place.categories.includes('restaurants') ? 'a restaurant meal' : 'a museum visit'
+  const kind = place.categories.includes('zoos') ? 'zoo visit is usually outdoors' : setting === 'indoor' ? `${indoorVisit.replace(/^a /u, '')} is a possible indoor option` : 'park visit is usually outdoors'
   if (setting === forecast.preference) return `Why this fits: this ${kind}; ${context} in the next three forecast hours. Check opening hours and facilities before setting off.`
-  if (setting === 'indoor' && forecast.preference === 'outdoor') return `Indoor alternative: a museum visit can still suit your plans. ${context} in the next three forecast hours. Confirm facilities and hours.`
+  if (setting === 'indoor' && forecast.preference === 'outdoor') return `Indoor alternative: ${indoorVisit} can still suit your plans. ${context} in the next three forecast hours. Confirm facilities, services and hours.`
   if (forecast.preference) return `Plan with care: this ${kind}; ${context} in the next three forecast hours. ${forecast.preference === 'indoor' ? 'An indoor option may be more comfortable.' : 'An outdoor option may suit the forecast better.'}`
   return `Consider this place: this ${kind}. Next three forecast hours: ${context}. Check local conditions and opening hours.`
 }

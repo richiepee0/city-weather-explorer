@@ -8,7 +8,7 @@ import { providerPlace, testApiKey, testSecret } from '../worker/location-fixtur
 
 test('attractions and nearby discovery run together through the existing shared RPC budget', async t => {
   const calls = [], starts = []
-  let failParks = false, throttle = false, includePhoto = false
+  let failParks = false, throttle = false, includePhoto = false, detailsOnly = false
   const mediaCalls = []
   const application = readFileSync('.cloudflare/output/v1/workers/default/bundle/index.js', 'utf8')
   const persistence = mkdtempSync(join(tmpdir(), 'attractions-budget-'))
@@ -17,6 +17,10 @@ test('attractions and nearby discovery run together through the existing shared 
     lat: 40.74, lon: -74.17, categories, ...(includePhoto && categories.includes('entertainment.museum') ? { datasource: { raw: { wikidata: 'Q1' } } } : {}) } })
   const outboundService = request => {
     const url = new URL(request.url)
+    if (url.hostname === 'en.wikipedia.org') {
+      mediaCalls.push(url.hostname); assert.equal(url.searchParams.get('titles'), 'Fixture Museum')
+      return Response.json({ query: { pages: [{ title: 'Fixture Museum', pageprops: { wikibase_item: 'Q1' } }] } })
+    }
     if (url.hostname === 'www.wikidata.org') {
       mediaCalls.push(url.hostname); assert.equal(url.searchParams.get('ids'), 'Q1')
       return Response.json({ entities: { Q1: { claims: { P18: [{ mainsnak: { datavalue: { value: 'Fixture.jpg', type: 'string' } } }] } } } })
@@ -33,6 +37,12 @@ test('attractions and nearby discovery run together through the existing shared 
     const dispatchedAt = Number(request.headers.get('X-Test-Dispatched-At'))
     assert.ok(Number.isFinite(dispatchedAt) && dispatchedAt > 0)
     starts.push(dispatchedAt)
+    if (url.pathname === '/v2/place-details') {
+      assert.equal(url.searchParams.get('id'), 'details-museum'); assert.equal(url.searchParams.get('features'), 'details')
+      const item = feature('details-museum', 'Fixture Museum', ['entertainment.museum'])
+      item.properties.wiki_and_media = { wikipedia: 'en:Fixture Museum' }
+      return Response.json({ features: [item] })
+    }
     if (url.pathname === '/v2/places') {
       assert.equal(url.searchParams.get('limit'), '20'); assert.equal(url.searchParams.get('offset'), '0')
       if (category.startsWith('populated_place.')) return Response.json({ type: 'FeatureCollection', features: [feature('point-harrison', 'Harrison', ['populated_place.town'])] })
@@ -42,7 +52,7 @@ test('attractions and nearby discovery run together through the existing shared 
       if (category === 'leisure.park' && failParks) return new Response(null, { status: 502 })
       if (category === 'entertainment.zoo') return Response.json({ type: 'FeatureCollection', features: [] })
       return Response.json({ type: 'FeatureCollection', features: category === 'entertainment.museum'
-        ? [feature('fixture-museum', 'Fixture Museum', ['entertainment.museum'])]
+        ? [feature(detailsOnly ? 'details-museum' : 'fixture-museum', 'Fixture Museum', ['entertainment.museum'])]
         : [feature('fixture-memorial', 'Fixture Memorial', ['leisure.park', 'tourism.sights.memorial'])] })
     }
     assert.ok(['/v1/geocode/search', '/v1/geocode/reverse'].includes(url.pathname))
@@ -104,13 +114,24 @@ test('attractions and nearby discovery run together through the existing shared 
       assert.deepEqual(mediaCalls, ['www.wikidata.org', 'commons.wikimedia.org'])
       assert.equal(calls.length, 16); includePhoto = false
     })
+    await t.test('selected category and a details/Wikipedia photo lookup cross real RPC, charge one lookup and reuse its cached result', async () => {
+      detailsOnly = true
+      const response = await post('attractions', { descriptor, category: 'museums' }); assert.equal(response.status, 200)
+      const data = await response.json(); assert.equal(data.places[0].id, 'details-museum'); assert.equal(calls.length, 17)
+      const photo = await post('attractions/photo', { descriptor, placeId: 'details-museum' }); assert.equal(photo.status, 200, await photo.clone().text())
+      const result = await photo.json(); assert.equal(result.photo.author, 'Fixture Author'); assert.equal(result.placeId, 'details-museum')
+      assert.equal(photo.headers.get('Cache-Control'), 'no-store'); assert.equal(calls.length, 18)
+      assert.ok(mediaCalls.includes('en.wikipedia.org'))
+      assert.equal((await post('attractions/photo', { descriptor, placeId: 'details-museum' })).status, 200); assert.equal(calls.length, 18)
+      assert.equal((await post('attractions/photo', { descriptor, placeId: 'unknown-venue' })).status, 400); assert.equal(calls.length, 18)
+    })
     await t.test('an attraction 429 persists the same cooldown used by search and survives restart', async () => {
       throttle = true
       const first = await post('attractions', { descriptor }); assert.equal(first.status, 429)
-      assert.equal(first.headers.get('Retry-After'), '60'); assert.equal(calls.length, 17)
+      assert.equal(first.headers.get('Retry-After'), '60'); assert.equal(calls.length, 19)
       await runtime.dispose(); runtime = new Miniflare(options)
       const blocked = await post('locations/search', { type: 'city', query: 'Newark' })
-      assert.equal(blocked.status, 429); assert.ok(Number(blocked.headers.get('Retry-After')) > 50); assert.equal(calls.length, 17)
+      assert.equal(blocked.status, 429); assert.ok(Number(blocked.headers.get('Retry-After')) > 50); assert.equal(calls.length, 19)
     })
   } finally { await runtime.dispose(); rmSync(persistence, { recursive: true, force: true }) }
 })
