@@ -54,7 +54,7 @@ Two in-memory metadata caches hold at most 256 entities/files each; positive rec
 
 ## Budget and compatibility
 
-Four twenty-result category requests reserve through the existing shared Geoapify budget: **100 attempts per UTC day**, the same pacing, cooldown and queue controls, with failed attempts charged. A complete discovery can consume four reservations instead of three. Wikimedia metadata does not consume Geoapify credits, but remains bounded/cached. The existing provider flags control discovery; this change does not enable a paid plan or alter the daily allowance. Optional metadata fields preserve compatibility with earlier responses. The response cap is eighty records and four unavailable categories.
+Four twenty-result category requests reserve through the existing shared Geoapify budget: **100 attempts per UTC day**, the same pacing, cooldown and queue controls, with failed attempts charged. The next Geoapify slot is persisted after the previous call settles, ensuring storage/dispatch latency cannot shorten the intended one-second separation; provider Retry-After cooldowns remain longer when required. A complete discovery can consume four reservations instead of three. Wikimedia metadata does not consume Geoapify credits, but remains bounded/cached. The existing provider flags control discovery; this change does not enable a paid plan or alter the daily allowance. Optional metadata fields preserve compatibility with earlier responses. The response cap is eighty records and four unavailable categories.
 
 ## Acceptance criteria
 

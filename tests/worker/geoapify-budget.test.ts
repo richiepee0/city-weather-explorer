@@ -23,6 +23,24 @@ function fixture() {
 }
 
 describe('shared outbound Geoapify budget', () => {
+  it('retains a full spacing interval after delayed reservation/dispatch and persists it across instances', async () => {
+    const f = fixture(), transaction = vi.mocked(f.storage.transaction).getMockImplementation()!
+    vi.mocked(f.storage.transaction).mockImplementationOnce(async callback => {
+      const value = await transaction(callback); f.advance(250); return value
+    })
+    expect((await f.create().search(search)).ok).toBe(true)
+    f.advance(750) // The original reservation interval elapsed, but dispatch was later.
+    expect(await f.create().reverse({ lat: 40, lon: -74 })).toMatchObject({ ok: false, status: 429 })
+    f.advance(250)
+    expect((await f.create().reverse({ lat: 40, lon: -74 })).ok).toBe(true)
+    expect(f.provider.search).toHaveBeenCalledTimes(1); expect(f.provider.reverse).toHaveBeenCalledTimes(1)
+  })
+  it('does not report success when completion pacing cannot be persisted after a charged provider call', async () => {
+    const f = fixture(), transaction = vi.mocked(f.storage.transaction).getMockImplementation()!
+    vi.mocked(f.storage.transaction).mockImplementationOnce(transaction).mockRejectedValueOnce(new Error('Write unavailable'))
+    expect(await f.create().search(search)).toMatchObject({ ok: false, status: 503 })
+    expect(f.provider.search).toHaveBeenCalledTimes(1)
+  })
   it('admits only one concurrent request, including when storage is awaiting a reservation', async () => {
     const f = fixture(); const budget = f.create()
     const replies = await Promise.all(Array.from({ length: 30 }, () => budget.search(search)))
