@@ -63,7 +63,7 @@ export function AttractionsPanel({ selection, units, forecast, forecastFailed, f
     </div>
     {displayed.length > 0 && <ul className={styles.grid}>{displayed.slice(0, limit).map(place => {
       const links = attractionLinks(place)
-      return <li className={styles.card} key={place.id}><VenuePhoto place={place} selection={selection} /><p className={styles.category}>{place.categories.map(value => attractionCategoryLabels[value]).join(' · ')}</p>
+      return <li className={styles.card} key={place.id}><VenuePhoto place={place} selection={query.selection} retrievedAt={data!.meta.retrievedAt} /><p className={styles.category}>{place.categories.map(value => attractionCategoryLabels[value]).join(' · ')}</p>
         {suggested && <p className={styles.setting}>{attractionSetting(place) === preference ? `Good weather fit · ${preference === 'indoor' ? 'Possible indoor visit' : 'Usually outdoors'}`
           : attractionSetting(place) === 'unknown' ? 'Weather fit unconfirmed' : `${attractionSetting(place) === 'indoor' ? 'Indoor' : 'Outdoor'} visit`}</p>}
         <h3>{place.name}</h3><p className={styles.reason}>{attractionExplanation(place, outlook, units)}</p><p>{distanceLabel(place.distanceMeters, units)} straight-line</p>

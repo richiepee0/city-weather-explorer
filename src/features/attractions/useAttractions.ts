@@ -16,7 +16,7 @@ export function useAttractions(selection: LocationResolveResponse, category?: At
       try {
         const result = await loadAttractions(reference.current, signal, category); reference.current = result.selection
         cooldown.current = result.attractions.meta.retryAfterSeconds ? Date.now() + result.attractions.meta.retryAfterSeconds * 1000 : 0
-        return result.attractions
+        return { ...result.attractions, selection: result.selection }
       } catch (error) { if (error instanceof WeatherError) cooldown.current = error.retryAt; throw error }
     } })
   const until = cooldown.current
@@ -31,5 +31,5 @@ export function useAttractions(selection: LocationResolveResponse, category?: At
       client.removeQueries({ queryKey: ['venue-photo', identity] })
     }
   }, [client, identity, selection.location.kind])
-  return { ...query, limited, refresh: () => { if (!limited && !query.isFetching) void query.refetch({ cancelRefetch: false }) } }
+  return { ...query, selection: query.data?.selection ?? selection, limited, refresh: () => { if (!limited && !query.isFetching) void query.refetch({ cancelRefetch: false }) } }
 }

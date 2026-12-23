@@ -71,3 +71,21 @@ it('shows each venue once, explains its weather fit and includes local zoo filte
   await userEvent.click(screen.getByRole('button', { name: /^Attractions/ }))
   expect(within(region).getAllByRole('listitem')).toHaveLength(2); expect(calls).toBe(1)
 })
+it('rechecks photos after refreshing the place list following a coordinator registry restart', async () => {
+  let lists = 0, photos = 0
+  server.use(http.post('*/api/attractions', () => {
+    const data = attractionsFixture(); data.places = [attractionFixture()]
+    data.meta.retrievedAt = new Date(Date.now() + lists++).toISOString()
+    return HttpResponse.json(data)
+  }), http.post('*/api/attractions/photo', async ({ request }) => {
+    const { placeId } = await request.json() as { placeId: string }; photos++
+    return lists === 1 ? HttpResponse.json({ error: { code: 'INVALID_INPUT', message: 'Refresh places before requesting this venue photo.' } }, { status: 400 })
+      : HttpResponse.json({ placeId, photo })
+  }))
+  const client = createQueryClient(); clients.push(client)
+  render(<QueryClientProvider client={client}><AttractionsPanel selection={resolvedFixture()} units="imperial" /></QueryClientProvider>)
+  await screen.findByText('Refresh places to find this photo')
+  await userEvent.click(screen.getByRole('button', { name: /^Refresh places$/ }))
+  expect(await screen.findByRole('img', { name: 'Fixture Museum' })).toHaveAttribute('src', photo.url)
+  expect(photos).toBe(2)
+})

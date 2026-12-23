@@ -5,8 +5,8 @@ import { WeatherError, weatherIdentity } from '../weather/api'
 import { loadVenuePhoto } from './api'
 import { AttractionPhoto } from './AttractionPhoto'
 
-export function VenuePhoto({ place, selection }: { place: Attraction; selection: LocationResolveResponse }) {
-  const query = useQuery({ queryKey: ['venue-photo', weatherIdentity(selection), place.id],
+export function VenuePhoto({ place, selection, retrievedAt }: { place: Attraction; selection: LocationResolveResponse; retrievedAt: string }) {
+  const query = useQuery({ queryKey: ['venue-photo', weatherIdentity(selection), place.id, retrievedAt],
     enabled: !place.photo, staleTime: 3600000, gcTime: 3600000, retry: false,
     refetchOnMount: false, refetchOnWindowFocus: false, refetchOnReconnect: false,
     queryFn: ({ signal }) => loadVenuePhoto(selection, place.id, signal) })
