@@ -25,6 +25,30 @@ it('renders a credited, lazy venue image with no referrer and an honest fallback
   expect(screen.queryByRole('img')).not.toBeInTheDocument()
   expect(screen.getByText('Museum illustration')).toBeInTheDocument(); expect(screen.getByText('Venue photo unavailable')).toBeInTheDocument()
 })
+it('loads dining/self-care only on selection, resolves photos separately and reuses category and photo data', async () => {
+  const categories: (string | undefined)[] = [], photos: string[] = []
+  server.use(http.post('*/api/attractions', async ({ request }) => {
+    const { category } = await request.json() as { category?: 'restaurants' | 'spas' | 'nails' }; categories.push(category)
+    const data = attractionsFixture()
+    if (category) data.places = [attractionFixture(category, { name: `Fixture ${category}`, categories: [category],
+      sourceCategories: [category === 'restaurants' ? 'catering.restaurant' : category === 'spas' ? 'service.beauty.spa' : 'service.beauty'] })]
+    return HttpResponse.json(data)
+  }), http.post('*/api/attractions/photo', async ({ request }) => {
+    const { placeId } = await request.json() as { placeId: string }; photos.push(placeId)
+    return HttpResponse.json({ placeId, photo })
+  }))
+  const client = createQueryClient(); clients.push(client)
+  render(<QueryClientProvider client={client}><AttractionsPanel selection={resolvedFixture()} units="imperial" forecast={recommendationWeather()} /></QueryClientProvider>)
+  await screen.findByRole('heading', { name: 'Fixture Museum' }); expect(categories).toEqual([undefined])
+  for (const [label, category] of [['Restaurants', 'restaurants'], ['Spas', 'spas'], ['Manicure & pedicure', 'nails']]) {
+    await userEvent.click(screen.getByRole('button', { name: new RegExp(`^${label}`) }))
+    await screen.findByRole('heading', { name: `Fixture ${category}` })
+    expect(await screen.findByRole('img', { name: `Fixture ${category}` })).toHaveAttribute('src', photo.url)
+  }
+  await userEvent.click(screen.getByRole('button', { name: /^Restaurants/ })); await screen.findByRole('heading', { name: 'Fixture restaurants' })
+  expect(categories).toEqual([undefined, 'restaurants', 'spas', 'nails'])
+  expect(photos.filter(value => value === 'restaurants')).toHaveLength(1)
+})
 it('shows each venue once, explains its weather fit and includes local zoo filters without refetching', async () => {
   const weather = recommendationWeather(); weather.hourly.forEach(hour => { hour.precipitationChance = 75 })
   const data = attractionsFixture(); data.places = [attractionFixture('node', { photo }),
@@ -44,6 +68,6 @@ it('shows each venue once, explains its weather fit and includes local zoo filte
   expect(screen.queryByRole('heading', { name: 'Fixture Museum' })).not.toBeInTheDocument()
   expect(within(region).getAllByRole('listitem')).toHaveLength(1)
   expect(screen.getByText('Zoo illustration')).toBeInTheDocument()
-  await userEvent.click(screen.getByRole('button', { name: /^All places/ }))
+  await userEvent.click(screen.getByRole('button', { name: /^Attractions/ }))
   expect(within(region).getAllByRole('listitem')).toHaveLength(2); expect(calls).toBe(1)
 })

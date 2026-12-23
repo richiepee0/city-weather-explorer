@@ -7,7 +7,7 @@ import { useAttractions } from './useAttractions'
 import { attractionLinks } from './links'
 import type { WeatherResponse } from '../../../shared/contracts/weather'
 import { attractionExplanation, attractionSetting, orderAttractions, recommendationForecast } from '../../../shared/recommendations'
-import { AttractionPhoto } from './AttractionPhoto'
+import { VenuePhoto } from './VenuePhoto'
 import { ForecastSuggestions } from './ForecastSuggestions'
 import { useForecastTime } from './useForecastTime'
 import styles from './AttractionsPanel.module.css'
@@ -15,8 +15,9 @@ import styles from './AttractionsPanel.module.css'
 export function AttractionsPanel({ selection, units, forecast, forecastFailed, forecastStale, forecastLoading }: {
   selection: LocationResolveResponse; units: Units; forecast?: WeatherResponse; forecastFailed?: boolean; forecastStale?: boolean; forecastLoading?: boolean
 }) {
-  const query = useAttractions(selection)
   const [category, setCategory] = useState<AttractionCategory | 'all'>('all')
+  const remoteCategory = category === 'restaurants' || category === 'spas' || category === 'nails' ? category : undefined
+  const query = useAttractions(selection, remoteCategory)
   const [limit, setLimit] = useState(6)
   const [order, setOrder] = useState<'weather' | 'distance'>('weather')
   const data = query.data, places = data?.places ?? []
@@ -33,7 +34,11 @@ export function AttractionsPanel({ selection, units, forecast, forecastFailed, f
   return <section className={styles.panel} aria-labelledby="attractions-title">
     <div className={styles.heading}><div><p className={styles.eyebrow}>Make a plan</p><h2 id="attractions-title" tabIndex={-1}>Places to explore near {selection.location.place.label}</h2></div>
       <button type="button" onClick={query.refresh} disabled={query.isFetching || query.limited}>{query.isFetching ? 'Finding places…' : 'Refresh places'}</button></div>
-    <p>Museums, parks, landmarks, and zoos within {distanceLabel(24140.16, units)}. Distances are approximate straight-line estimates.</p>
+    <p>Attractions, restaurants, spas, and nail salons within {distanceLabel(24140.16, units)}. Choose a category to plan your visit. Distances are approximate straight-line estimates.</p>
+    {category === 'nails' && <p className={styles.note}>Find nail salons for a manicure or pedicure. Confirm services, appointments and prices with the salon. Results favour venues with “nail” in their listed name and may miss others.</p>}
+    {category === 'spas' && <p className={styles.note}>Confirm treatments, indoor/outdoor facilities, appointments and prices with the spa.</p>}
+    {category === 'restaurants' && <p className={styles.note}>Confirm opening hours, reservations and indoor or outdoor seating with the restaurant.</p>}
+    {category === 'all' && <p className={styles.note}>Browse museums, parks, landmarks and zoos, or choose dining and self-care from the categories below.</p>}
     {selection.location.kind === 'zip' && <p>Distances start at the ZIP area's representative point.</p>}
     <ForecastSuggestions forecast={outlook} units={units} matching={matching} active={suggested} nearestSelected={order === 'distance'} />
     <div role="group" aria-label="Attraction order" className={styles.filters}>
@@ -42,8 +47,8 @@ export function AttractionsPanel({ selection, units, forecast, forecastFailed, f
     </div>
     <div role="group" aria-label="Attraction categories" className={styles.filters}>
       {(['all', ...attractionCategories] as const).map(value => <button type="button" key={value} aria-pressed={category === value}
-        onClick={() => { setCategory(value); setLimit(6) }}>{value === 'all' ? 'All places' : attractionCategoryLabels[value]}
-        {data && <span> ({value === 'all' ? places.length : places.filter(place => place.categories.includes(value)).length})</span>}</button>)}
+        onClick={() => { setCategory(value); setLimit(6) }}>{value === 'all' ? 'Attractions' : attractionCategoryLabels[value]}
+        {data && (remoteCategory ? value === category : !['restaurants', 'spas', 'nails'].includes(value)) && <span> ({value === 'all' ? places.length : places.filter(place => place.categories.includes(value)).length})</span>}</button>)}
     </div>
     <div aria-live="polite" aria-busy={query.isFetching}>
       {query.isPending && <p>Finding places to explore…</p>}
@@ -58,8 +63,8 @@ export function AttractionsPanel({ selection, units, forecast, forecastFailed, f
     </div>
     {displayed.length > 0 && <ul className={styles.grid}>{displayed.slice(0, limit).map(place => {
       const links = attractionLinks(place)
-      return <li className={styles.card} key={place.id}><AttractionPhoto key={`${place.id}:${place.photo?.url ?? 'none'}`} place={place} /><p className={styles.category}>{place.categories.map(value => attractionCategoryLabels[value]).join(' · ')}</p>
-        {suggested && <p className={styles.setting}>{attractionSetting(place) === preference ? `Good weather fit · ${preference === 'indoor' ? 'Indoors' : 'Outdoors'}`
+      return <li className={styles.card} key={place.id}><VenuePhoto place={place} selection={selection} /><p className={styles.category}>{place.categories.map(value => attractionCategoryLabels[value]).join(' · ')}</p>
+        {suggested && <p className={styles.setting}>{attractionSetting(place) === preference ? `Good weather fit · ${preference === 'indoor' ? 'Possible indoor visit' : 'Usually outdoors'}`
           : attractionSetting(place) === 'unknown' ? 'Weather fit unconfirmed' : `${attractionSetting(place) === 'indoor' ? 'Indoor' : 'Outdoor'} visit`}</p>}
         <h3>{place.name}</h3><p className={styles.reason}>{attractionExplanation(place, outlook, units)}</p><p>{distanceLabel(place.distanceMeters, units)} straight-line</p>
         <p className={styles.address}>{place.address ?? 'Address unavailable.'}</p>

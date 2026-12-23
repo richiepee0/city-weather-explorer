@@ -3,6 +3,8 @@ import { ApiFault } from '../http'
 import { Geoapify, type ProviderResult } from './geoapify'
 import type { NearbyReply } from './nearby'
 import type { AttractionsReply } from './attractions'
+import type { AttractionCategory, attractionPhotoResponseSchema } from '../../shared/contracts/attractions'
+import type { z } from 'zod'
 
 // Conservative application limits, not a declaration of the Geoapify account plan.
 export const GEOAPIFY_DAILY_REQUEST_LIMIT = 100
@@ -24,7 +26,8 @@ export interface BudgetService {
   search(input: LocationSearchRequest): Promise<BudgetReply>
   reverse(coordinates: { lat: number; lon: number }): Promise<BudgetReply>
   nearby?(coordinates: { lat: number; lon: number }): Promise<NearbyReply>
-  attractions?(coordinates: { lat: number; lon: number }): Promise<AttractionsReply>
+  attractions?(coordinates: { lat: number; lon: number }, category?: AttractionCategory): Promise<AttractionsReply>
+  attractionPhoto?(coordinates: { lat: number; lon: number }, placeId: string): Promise<BudgetReply<z.infer<typeof attractionPhotoResponseSchema>>>
 }
 export interface BudgetNamespace { getByName(name: string): BudgetService }
 

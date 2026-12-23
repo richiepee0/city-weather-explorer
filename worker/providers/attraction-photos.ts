@@ -1,5 +1,5 @@
 import { z } from 'zod'
-import { attractionPhotoSchema, commonsFileSchema, type Attraction } from '../../shared/contracts/attractions'
+import { attractionPhotoSchema, commonsFileSchema, wikidataIdSchema, type Attraction } from '../../shared/contracts/attractions'
 import { compareText } from '../../shared/attraction-identity'
 import { ApiFault, readLimitedJson } from '../http'
 
@@ -31,6 +31,7 @@ const fileSchema = z.object({ title: z.string(), imageinfo: z.array(z.object({
 export class AttractionPhotos {
   private readonly entities = new Map<string, Entry<string | null>>()
   private readonly files = new Map<string, Entry<Photo | null>>()
+  private readonly wikipedia = new Map<string, Entry<string | null>>()
   private busy = false
   private retryAt = 0
   private readonly fetcher: typeof fetch
@@ -46,7 +47,7 @@ export class AttractionPhotos {
     if (cache.size >= 256) cache.delete(cache.keys().next().value!)
     cache.set(key, { value, until: this.now() + (value === null ? 3600000 : 86400000) })
   }
-  private async request(host: 'www.wikidata.org' | 'commons.wikimedia.org', params: Record<string, string>, deadline: number) {
+  private async request(host: 'www.wikidata.org' | 'commons.wikimedia.org' | 'en.wikipedia.org', params: Record<string, string>, deadline: number) {
     if (this.now() >= deadline || this.now() < this.retryAt) return null
     const url = new URL(`https://${host}/w/api.php`)
     for (const [key, value] of Object.entries({ ...params, format: 'json', formatversion: '2', maxlag: '5' })) url.searchParams.set(key, value)
@@ -69,6 +70,28 @@ export class AttractionPhotos {
     this.busy = true
     const deadline = Math.min(remainingDeadline, this.now() + 3000)
     try {
+      // Resolve an exact, source-linked English Wikipedia article to its entity.
+      // This follows page normalization/redirect metadata, never a name search.
+      const titles = [...new Set(places.filter(place => !place.wikidata && !place.commonsFile && place.wikipedia).map(place => place.wikipedia!))].sort(compareText)
+      const absentTitles = titles.filter(title => !this.get(this.wikipedia, title))
+      for (let start = 0; start < absentTitles.length && this.now() < deadline; start += 50) {
+        const batch = absentTitles.slice(start, start + 50)
+        const raw = await this.request('en.wikipedia.org', { action: 'query', titles: batch.join('|'), prop: 'pageprops', ppprop: 'wikibase_item', redirects: '1' }, deadline)
+        const parsed = z.object({ query: z.object({
+          normalized: z.array(z.object({ from: z.string(), to: z.string() })).optional(),
+          redirects: z.array(z.object({ from: z.string(), to: z.string() })).optional(),
+          pages: z.array(z.object({ title: z.string(), pageprops: z.object({ wikibase_item: wikidataIdSchema.optional() }).optional() })),
+        }) }).safeParse(raw)
+        if (!parsed.success) break
+        for (const title of batch) {
+          let target = title
+          const links = [...(parsed.data.query.normalized ?? []), ...(parsed.data.query.redirects ?? [])]
+          for (let step = 0; step < 5; step++) { const link = links.find(link => link.from === target); if (!link) break; target = link.to }
+          this.put(this.wikipedia, title, parsed.data.query.pages.find(page => page.title === target)?.pageprops?.wikibase_item ?? null)
+        }
+      }
+      places = places.map(place => !place.wikidata && place.wikipedia && this.get(this.wikipedia, place.wikipedia)?.value
+        ? { ...place, wikidata: this.get(this.wikipedia, place.wikipedia)!.value! } : place)
       const ids = [...new Set(places.filter(place => !place.commonsFile).flatMap(place => place.wikidata ? [place.wikidata] : []))].sort(compareText)
       const missing = ids.filter(id => !this.get(this.entities, id))
       // At most 80 venues: two entity batches and two file batches, no retries.
