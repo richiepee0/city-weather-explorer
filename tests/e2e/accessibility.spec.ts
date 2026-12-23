@@ -80,8 +80,10 @@ for (const width of [320, 768, 1280]) test(`full attraction journey reflows and 
   await places.getByRole('button', { name: /^Museums/ }).click()
   await expect(places.getByRole('listitem')).toHaveCount(2)
   await places.getByRole('button', { name: /^All places/ }).click()
-  await places.getByRole('button', { name: /^Show more places/ }).click()
-  await expect(places.getByRole('listitem')).toHaveCount(20)
+  for (const count of [12, 18, 20]) {
+    await places.getByRole('button', { name: /^Show more places/ }).click()
+    await expect(places.getByRole('listitem')).toHaveCount(count)
+  }
   await places.getByRole('button', { name: 'Nearest first', exact: true }).click()
   await page.getByRole('button', { name: '°C', exact: true }).click()
   await expect(places.getByText('0.5 km straight-line', { exact: true })).toBeVisible()
@@ -133,6 +135,7 @@ test('200-percent text and WCAG text spacing preserve the narrow-screen controls
   await scan(page, info, 'enlarged-dashboard')
   // Full-page WebKit captures exceed its 32767 physical-pixel image limit at
   // this text size/DPR. Keep all layout assertions and capture each section.
+  await page.getByRole('button', { name: 'Seven-day outlook', exact: true }).click()
   for (const [name, locator] of [
     ['search', page.getByRole('textbox', { name: 'Find your city' })],
     ['weather', page.getByRole('heading', { name: 'Weather in Newark, NJ', exact: true })],

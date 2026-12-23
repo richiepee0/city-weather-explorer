@@ -93,11 +93,13 @@ describe('named attraction browsing', () => {
     server.use(http.post('*/api/attractions', () => { calls++; return HttpResponse.json(data) }))
     setup(); await screen.findByRole('heading', { name: 'Fixture Museum 0' })
     const region = screen.getByRole('region', { name: 'Places to explore near Newark, NJ' })
+    expect(within(region).getAllByRole('listitem')).toHaveLength(6)
+    await userEvent.click(screen.getByRole('button', { name: /Show more places/ }))
     expect(within(region).getAllByRole('listitem')).toHaveLength(12)
-    await userEvent.click(screen.getByRole('button', { name: /Show more places/ }))
-    expect(within(region).getAllByRole('listitem')).toHaveLength(24)
-    await userEvent.click(screen.getByRole('button', { name: /Show more places/ }))
-    expect(within(region).getAllByRole('listitem')).toHaveLength(25); expect(calls).toBe(1)
+    for (const count of [18, 24, 25]) {
+      await userEvent.click(screen.getByRole('button', { name: /Show more places/ }))
+      expect(within(region).getAllByRole('listitem')).toHaveLength(count)
+    } expect(calls).toBe(1)
   })
   it('loads independently of failed weather and keeps shared session units usable when storage fails', async () => {
     vi.spyOn(Storage.prototype, 'getItem').mockImplementation(() => { throw new Error('Unavailable') })

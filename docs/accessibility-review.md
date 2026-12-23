@@ -55,11 +55,13 @@ GitHub CI preserves `playwright-report/` and `test-results/` as **browser-access
 
 ## Manual acceptance checklist after deployment
 
+The owner reported that the deployed phone test passed on December 23, 2026. Device/browser/version were not supplied. Duplicate attraction records found during that test are addressed in SCRUM-18. This report does not establish an actual screen-reader session.
+
 Automated semantic/keyboard checks and accessibility-tree output are not equivalent to listening to an actual screen reader. No physical iPhone/Android, NVDA, JAWS, VoiceOver or TalkBack session is claimed by CI. WebKit is an engine check, not a substitute for testing Safari on an Apple device.
 
 | Check | How to verify | Status before merge/deployment |
 | --- | --- | --- |
-| Real mobile touch | On a phone, search/select, change units, scroll hours, choose a nearby city, filter/reveal attractions and switch ordering | Owner/device check pending |
+| Real mobile touch | On a phone, search/select, change units, scroll hours, choose a nearby city, filter/reveal attractions and switch ordering | Owner reported phone pass; device/browser not recorded |
 | Real desktop keyboard | Tab from Skip to content through search/results, selected weather, forecast group and discovery controls; confirm focus is visible and not trapped | Deployed owner check pending |
 | Screen reader | With NVDA/Firefox or Chrome, or VoiceOver/Safari, navigate headings/landmarks; hear field help/errors, result counts, units/selected state, named refresh controls and async updates without misleading repetition | Actual screen-reader check pending |
 | Device permission and fallback | On a browser that permits location, test explicit success and deny/cancel/manual recovery; confirm managed-policy messages remain recoverable | Existing SCRUM-16 owner success recorded; changed focus/status behavior needs acceptance |

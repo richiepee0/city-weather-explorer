@@ -35,6 +35,11 @@ describe('weather interface', () => {
     expect(screen.getByText(/Modelled conditions at/)).toBeInTheDocument()
     expect(screen.getByRole('link', { name: 'Open-Meteo' })).toBeInTheDocument()
     const hourly = screen.getByRole('heading', { name: 'Next 24 hours' }).closest('section')!
+    const toggle = screen.getByRole('button', { name: 'Seven-day outlook' })
+    expect(toggle).toHaveAttribute('aria-expanded', 'false')
+    expect(screen.queryByText(/Calculated from hourly forecasts/)).not.toBeVisible()
+    await userEvent.click(toggle)
+    expect(toggle).toHaveAttribute('aria-expanded', 'true')
     const daily = screen.getByRole('heading', { name: 'Seven-day outlook' }).closest('section')!
     expect(within(hourly).getAllByRole('listitem')).toHaveLength(24)
     expect(within(daily).getAllByRole('listitem')).toHaveLength(7)

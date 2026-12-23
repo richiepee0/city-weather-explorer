@@ -1,3 +1,4 @@
+import { uniqueAttractions } from '../../../shared/attraction-identity'
 import { attractionsResponseSchema } from '../../../shared/contracts/attractions'
 import { locationResolveResponseSchema, type LocationResolveResponse } from '../../../shared/contracts/location'
 import { post, WeatherError, weatherIdentity } from '../weather/api'
@@ -13,6 +14,11 @@ export async function loadAttractions(selection: LocationResolveResponse, signal
     if (weatherIdentity(current) !== weatherIdentity(selection)) throw new WeatherError('The location changed. Please search again.', 'LOCATION_RENEWAL_FAILED')
     payload = await request()
   }
-  try { return { attractions: attractionsResponseSchema.parse(payload), selection: current } }
+  try {
+    const attractions = attractionsResponseSchema.parse(payload)
+    const unique = uniqueAttractions(attractions.places)
+    return { attractions: { ...attractions, places: unique.places, meta: unique.conflict ? { ...attractions.meta, partial: true,
+      reasons: [...new Set([...attractions.meta.reasons, 'invalid_items' as const])] } : attractions.meta }, selection: current }
+  }
   catch { throw new WeatherError('Place data could not be read. Please retry.', 'PROVIDER_INVALID_RESPONSE') }
 }

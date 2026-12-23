@@ -1,6 +1,8 @@
 import type { Attraction } from './contracts/attractions'
 import type { WeatherData, WeatherHour } from './contracts/weather'
-import { WEATHER_FRESH_MS } from './weather'
+import { WEATHER_FRESH_MS, windLabel } from './weather'
+import { compareText } from './attraction-identity'
+import type { Units } from './weather'
 
 export const COLD_FEELS_LIKE_C = (40 - 32) * 5 / 9
 export const HOT_FEELS_LIKE_C = (90 - 32) * 5 / 9
@@ -9,10 +11,11 @@ const stormCodes = new Set([95, 96, 99])
 const wintryCodes = new Set([56, 57, 66, 67, 71, 73, 75, 77, 85, 86])
 const knownCodes = new Set([0, 1, 2, 3, 45, 48, 51, 53, 55, 56, 57, 61, 63, 65, 66, 67, 71, 73, 75, 77, 80, 81, 82, 85, 86, 95, 96, 99])
 export type Setting = 'indoor' | 'outdoor' | 'unknown'
-export type ForecastReason = 'precipitation' | 'cold' | 'heat' | 'wintry' | 'thunderstorm' | 'moderate'
+export const WINDY_MS = 10
+export type ForecastReason = 'wind' | 'precipitation' | 'cold' | 'heat' | 'wintry' | 'thunderstorm' | 'moderate'
 export type RecommendationForecast = { status: 'available'; preference: Exclude<Setting, 'unknown'> | null;
   hours: WeatherHour[]; timeZone: string; retrievedAt: string; reasons: ForecastReason[];
-  peakPrecipitation: number; minFeelsLikeC: number; maxFeelsLikeC: number } | {
+  peakPrecipitation: number; peakWindMs: number; minFeelsLikeC: number; maxFeelsLikeC: number } | {
   status: 'unavailable'; reason: 'loading' | 'failed' | 'stale' | 'missing' | 'incomplete' | 'time-zone'
 }
 export function recommendationForecast(data: WeatherData | undefined, options: {
@@ -33,10 +36,12 @@ export function recommendationForecast(data: WeatherData | undefined, options: {
     if (matches.length !== 1) return { status: 'unavailable', reason: 'incomplete' }
     hours.push(matches[0])
   }
-  if (hours.some(hour => hour.precipitationChance === null || hour.feelsLikeC == null || hour.code === null || !knownCodes.has(hour.code))) return { status: 'unavailable', reason: 'incomplete' }
+  if (hours.some(hour => hour.precipitationChance === null || hour.windMs === null || hour.feelsLikeC == null || hour.code === null || !knownCodes.has(hour.code))) return { status: 'unavailable', reason: 'incomplete' }
   const peakPrecipitation = Math.max(...hours.map(hour => hour.precipitationChance!))
+  const peakWindMs = Math.max(...hours.map(hour => hour.windMs!))
   const minFeelsLikeC = Math.min(...hours.map(hour => hour.feelsLikeC!)), maxFeelsLikeC = Math.max(...hours.map(hour => hour.feelsLikeC!))
   const reasons: ForecastReason[] = []
+  if (peakWindMs >= WINDY_MS) reasons.push('wind')
   if (peakPrecipitation >= precipitationThreshold) reasons.push('precipitation')
   if (minFeelsLikeC <= COLD_FEELS_LIKE_C) reasons.push('cold')
   if (maxFeelsLikeC >= HOT_FEELS_LIKE_C) reasons.push('heat')
@@ -49,26 +54,47 @@ export function recommendationForecast(data: WeatherData | undefined, options: {
     preference = 'outdoor'; reasons.push('moderate')
   }
   return { status: 'available', preference, hours, timeZone: data.timeZone, retrievedAt: data.retrievedAt,
-    reasons, peakPrecipitation, minFeelsLikeC, maxFeelsLikeC }
+    reasons, peakPrecipitation, peakWindMs, minFeelsLikeC, maxFeelsLikeC }
 }
 
 const uncertainNames = /\b(?:observator(?:y|ies)|planetarium|environment(?:al)?\s+cent(?:er|re)|interpretive\s+cent(?:er|re)|nature\s+cent(?:er|re)|visitor\s+cent(?:er|re)|arts?\s+cent(?:er|re)|open[ -]?air|garden|estate|village|battlefield|cemetery|conservatory|greenhouse|trail)\b/iu
 export function attractionSetting(place: Attraction): Setting {
   // Names only exclude uncertain settings; they never positively establish one.
   // Positive mappings require the source category and a single app category.
-  if (place.categories.length !== 1 || uncertainNames.test(place.name)) return 'unknown'
+  if (uncertainNames.test(place.name)) return 'unknown'
   const has = (root: string) => place.sourceCategories.some(category => category === root || category.startsWith(`${root}.`))
-  const museum = has('entertainment.museum'), park = has('leisure.park')
-  if (museum && park) return 'unknown'
+  const museum = has('entertainment.museum'), park = has('leisure.park'), zoo = has('entertainment.zoo')
+  if (museum && (park || zoo) || park && zoo) return 'unknown'
   if (museum && place.sourceCategories.some(category => /^(?:leisure\.|natural\.|camping\.|entertainment\.(?:planetarium|zoo|aquarium|theme_park|activity_park)(?:\.|$))/u.test(category))) return 'unknown'
   if (park && place.sourceCategories.some(category => category.startsWith('entertainment.'))) return 'unknown'
-  if (place.categories[0] === 'museums' && museum) return 'indoor'
-  if (place.categories[0] === 'parks' && park) return 'outdoor'
+  if (place.categories.includes('museums') && museum && place.categories.every(category => ['museums', 'landmarks'].includes(category))) return 'indoor'
+  if (place.categories.includes('parks') && park && place.categories.every(category => ['parks', 'landmarks'].includes(category))) return 'outdoor'
+  if (place.categories.includes('zoos') && zoo && place.categories.every(category => ['zoos', 'landmarks'].includes(category))
+    && !place.sourceCategories.some(category => /^(?:entertainment\.(?:aquarium|museum)|leisure\.)/u.test(category))) return 'outdoor'
   return 'unknown'
 }
 export function orderAttractions(places: Attraction[], preference: 'indoor' | 'outdoor' | null) {
   return [...places].sort((a, b) => {
     const priority = (place: Attraction) => preference && attractionSetting(place) === preference ? 0 : 1
-    return priority(a) - priority(b) || a.distanceMeters - b.distanceMeters || a.id.localeCompare(b.id)
+    return priority(a) - priority(b) || a.distanceMeters - b.distanceMeters || compareText(a.id, b.id)
   })
+}
+
+export function forecastReasons(forecast: Extract<RecommendationForecast, { status: 'available' }>, units: Units) {
+  const temperature = (value: number) => `${Math.round(units === 'imperial' ? value * 9 / 5 + 32 : value)}${units === 'imperial' ? '°F' : '°C'}`
+  return forecast.reasons.map(reason => reason === 'wind' ? `wind up to ${windLabel(forecast.peakWindMs, units)}` : reason === 'precipitation' ? `rain or snow chance up to ${Math.round(forecast.peakPrecipitation)}%`
+    : reason === 'cold' ? `feels like as low as ${temperature(forecast.minFeelsLikeC)}`
+      : reason === 'heat' ? `feels like as high as ${temperature(forecast.maxFeelsLikeC)}`
+        : reason === 'thunderstorm' ? 'thunderstorms forecast' : reason === 'wintry' ? 'snow or freezing precipitation forecast'
+          : `rain or snow chance up to ${Math.round(forecast.peakPrecipitation)}%, wind up to ${windLabel(forecast.peakWindMs, units)}, and feels like ${temperature(forecast.minFeelsLikeC)} to ${temperature(forecast.maxFeelsLikeC)}`)
+}
+export function attractionExplanation(place: Attraction, forecast: RecommendationForecast, units: Units) {
+  const setting = attractionSetting(place)
+  if (forecast.status !== 'available') return 'Weather fit is unavailable until a complete, fresh forecast is ready. You can still check this place and its opening hours.'
+  const context = forecastReasons(forecast, units).join('; ') || 'no clear indoor or outdoor weather preference'
+  if (setting === 'unknown') return `Weather fit is unconfirmed: this place’s indoor/outdoor setting is unclear. Next three forecast hours: ${context}. Check facilities before visiting.`
+  const kind = place.categories.includes('zoos') ? 'zoo visit is usually outdoors' : setting === 'indoor' ? 'museum is a possible indoor visit' : 'park visit is usually outdoors'
+  if (setting === forecast.preference) return `Why this fits: this ${kind}; ${context} in the next three forecast hours. Check opening hours and facilities before setting off.`
+  if (forecast.preference) return `Plan with care: this ${kind}; ${context} in the next three forecast hours. ${forecast.preference === 'indoor' ? 'An indoor option may be more comfortable.' : 'An outdoor option may suit the forecast better.'}`
+  return `Consider this place: this ${kind}. Next three forecast hours: ${context}. Check local conditions and opening hours.`
 }

@@ -29,6 +29,7 @@ test('attractions and nearby discovery run together through the existing shared 
       assert.equal(url.searchParams.get('filter'), 'circle:-74.1724,40.7357,24140.16')
       if (throttle) return new Response(null, { status: 429, headers: { 'Retry-After': '60' } })
       if (category === 'leisure.park' && failParks) return new Response(null, { status: 502 })
+      if (category === 'entertainment.zoo') return Response.json({ type: 'FeatureCollection', features: [] })
       return Response.json({ type: 'FeatureCollection', features: category === 'entertainment.museum'
         ? [feature('fixture-museum', 'Fixture Museum', ['entertainment.museum'])]
         : [feature('fixture-memorial', 'Fixture Memorial', ['leisure.park', 'tourism.sights.memorial'])] })
@@ -71,25 +72,25 @@ test('attractions and nearby discovery run together through the existing shared 
       assert.equal(places.places.length, 2)
       assert.deepEqual(places.places.find(place => place.id === 'fixture-memorial').categories, ['parks', 'landmarks'])
       assert.equal(places.meta.partial, false); assert.equal(places.meta.source.name, 'Geoapify')
-      assert.equal(attractions.headers.get('Cache-Control'), 'no-store'); assert.equal(calls.length, 7)
+      assert.equal(attractions.headers.get('Cache-Control'), 'no-store'); assert.equal(calls.length, 8)
       for (let i = 1; i < starts.length; i++) assert.ok(starts[i] - starts[i - 1] >= 900,
         `Worker dispatch gaps: ${JSON.stringify(starts.slice(1).map((time, index) => time - starts[index]))}; calls: ${JSON.stringify(calls)}`)
-      assert.equal((await post('attractions', { descriptor: 'invalid' })).status, 400); assert.equal(calls.length, 7)
+      assert.equal((await post('attractions', { descriptor: 'invalid' })).status, 400); assert.equal(calls.length, 8)
     })
     await t.test('a failed category leaves available places intact without provider retries', async () => {
       failParks = true
       const response = await post('attractions', { descriptor }); assert.equal(response.status, 200)
       const places = await response.json()
       assert.deepEqual(places.meta.unavailable, ['parks']); assert.equal(places.meta.partial, true)
-      assert.ok(places.places.some(place => place.id === 'fixture-museum')); assert.equal(calls.length, 10)
+      assert.ok(places.places.some(place => place.id === 'fixture-museum')); assert.equal(calls.length, 12)
     })
     await t.test('an attraction 429 persists the same cooldown used by search and survives restart', async () => {
       throttle = true
       const first = await post('attractions', { descriptor }); assert.equal(first.status, 429)
-      assert.equal(first.headers.get('Retry-After'), '60'); assert.equal(calls.length, 11)
+      assert.equal(first.headers.get('Retry-After'), '60'); assert.equal(calls.length, 13)
       await runtime.dispose(); runtime = new Miniflare(options)
       const blocked = await post('locations/search', { type: 'city', query: 'Newark' })
-      assert.equal(blocked.status, 429); assert.ok(Number(blocked.headers.get('Retry-After')) > 50); assert.equal(calls.length, 11)
+      assert.equal(blocked.status, 429); assert.ok(Number(blocked.headers.get('Retry-After')) > 50); assert.equal(calls.length, 13)
     })
   } finally { await runtime.dispose(); rmSync(persistence, { recursive: true, force: true }) }
 })

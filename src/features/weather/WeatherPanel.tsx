@@ -13,6 +13,7 @@ export function WeatherPanel(props: WeatherPanelProps) {
   return <WeatherView {...props} weather={weather} />
 }
 export function WeatherView({ selection, units: sharedUnits, onUnitsChange, weather }: WeatherPanelProps & { weather: ReturnType<typeof useWeather> }) {
+  const [dailyOpen, setDailyOpen] = useState(false)
   const [localUnits, setUnits] = useState<Units>(readUnits)
   const units = sharedUnits ?? localUnits
   const data = weather.data
@@ -71,13 +72,14 @@ export function WeatherView({ selection, units: sharedUnits, onUnitsChange, weat
           </li>)}</ul></div>
         </>}
       </section>
-      <section className={styles.forecast} aria-labelledby="daily-title"><h3 id="daily-title">Seven-day outlook</h3>
+      <section className={styles.forecast} aria-labelledby="daily-title"><h3 id="daily-title"><button className={styles.dailyToggle} type="button" aria-expanded={dailyOpen} aria-controls="daily-content" onClick={() => setDailyOpen(value => !value)}>Seven-day outlook <span aria-hidden="true">{dailyOpen ? '−' : '+'}</span></button></h3>
+        <div id="daily-content" hidden={!dailyOpen}>
         <p className={styles.summaryNote}>Calculated from hourly forecasts: high/low, peak hourly precipitation chance, and most frequent condition. Partial days are labelled.</p>
         <ul className={styles.days}>{forecast?.daily.map(day => <li key={day.date}>
           <div><time dateTime={day.date}>{dayClock.format(day.labelTime * 1000)}</time>{!day.complete && <span className={styles.partial}>Partial day</span>}</div>
           <span>{conditionName(day.code)}</span><strong>{temperatureLabel(day.highC, units)} <span className={styles.low}>/ {temperatureLabel(day.lowC, units)}</span></strong>
           <span>{day.precipitationChance === null ? 'Chance unavailable' : `${Math.round(day.precipitationChance)}% peak hourly chance`}</span>
-        </li>)}</ul>
+        </li>)}</ul></div>
       </section>
       <p className={styles.attribution}>Weather data by <a href="https://open-meteo.com/" target="_blank" rel="noreferrer">Open-Meteo</a> · <a href="https://creativecommons.org/licenses/by/4.0/" target="_blank" rel="noreferrer">CC BY 4.0</a>. Summaries calculated by City Weather Explorer.</p>
     </>}

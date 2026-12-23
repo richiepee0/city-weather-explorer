@@ -54,7 +54,7 @@ export function NearbyPanel({ selection, units, onSelect }: { selection: Locatio
     if (selection.location.kind === 'device') client.removeQueries({ queryKey: ['nearby', identity] })
   }, [client, identity, selection.location.kind])
   return <aside className={styles.panel} aria-labelledby="nearby-title">
-    <div className={styles.heading}><h2 id="nearby-title">Nearby cities</h2>
+    <div className={styles.heading}><h2 id="nearby-title" tabIndex={-1}>Nearby cities</h2>
       <button type="button" disabled={query.isFetching || limited} onClick={() => { if (!limited && !query.isFetching) void query.refetch({ cancelRefetch: false }) }}>{query.isFetching ? 'Finding cities…' : 'Refresh cities'}</button></div>
     <p>Up to five cities within {distanceLabel(48280.32, units)} of {selection.location.place.label}. Distances are approximate straight-line estimates.</p>
     {selection.location.kind === 'zip' && <p>Distances start at the ZIP area's representative point.</p>}

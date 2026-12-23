@@ -2,10 +2,10 @@ import { z } from 'zod'
 import { coordinatesSchema, locationMetaSchema, referenceSchema, stateCodeSchema } from './location'
 
 export const ATTRACTION_RADIUS_METERS = 24140.16
-export const attractionCategories = ['museums', 'parks', 'landmarks'] as const
+export const attractionCategories = ['museums', 'parks', 'landmarks', 'zoos'] as const
 export const attractionCategorySchema = z.enum(attractionCategories)
 export type AttractionCategory = z.infer<typeof attractionCategorySchema>
-export const attractionCategoryLabels: Record<AttractionCategory, string> = { museums: 'Museums', parks: 'Parks', landmarks: 'Landmarks' }
+export const attractionCategoryLabels: Record<AttractionCategory, string> = { museums: 'Museums', parks: 'Parks', landmarks: 'Landmarks', zoos: 'Zoos' }
 const text = (max: number) => z.string().trim().min(1).max(max).refine(value => Array.from(value).every(char => char.codePointAt(0)! >= 32 && char.codePointAt(0)! !== 127))
 export function safeWebsite(value: unknown): string | null {
   if (typeof value !== 'string' || value.length > 2048 || /\s/u.test(value)
@@ -18,18 +18,47 @@ export function safeWebsite(value: unknown): string | null {
     return url.href
   } catch { return null }
 }
+export const commonsFileSchema = text(240).refine(value => /^File:[^|#<>[\]{}]+\.(?:jpe?g|png|webp)$/iu.test(value))
+export function sourceCommonsFile(value: unknown): string | undefined {
+  const direct = commonsFileSchema.safeParse(value)
+  if (direct.success) return direct.data
+  if (typeof value !== 'string' || value.length > 2048) return undefined
+  try {
+    const url = new URL(value)
+    if (url.protocol !== 'https:' || url.port || url.username || url.password || url.search || url.hash) return undefined
+    let file: string | undefined
+    if (url.hostname === 'commons.wikimedia.org' && url.pathname.startsWith('/wiki/File:')) file = decodeURIComponent(url.pathname.slice('/wiki/'.length))
+    if (url.hostname === 'upload.wikimedia.org' && url.pathname.startsWith('/wikipedia/commons/')) {
+      const parts = url.pathname.split('/')
+      file = `File:${decodeURIComponent(parts[url.pathname.startsWith('/wikipedia/commons/thumb/') ? parts.length - 2 : parts.length - 1])}`
+    }
+    const parsed = commonsFileSchema.safeParse(file)
+    return parsed.success ? parsed.data : undefined
+  } catch { return undefined }
+}
+export const wikidataIdSchema = z.string().regex(/^Q[1-9]\d{0,11}$/u)
+const fixedUrl = (host: string, prefix: string) => z.string().max(2048).refine(value => {
+  try { const url = new URL(value); return url.protocol === 'https:' && url.hostname === host && !url.port && !url.username && !url.password && url.pathname.startsWith(prefix) && !url.hash && !url.search } catch { return false }
+})
+export const attractionPhotoSchema = z.object({
+  url: fixedUrl('upload.wikimedia.org', '/wikipedia/commons/').refine(value => { try { return /\.(?:jpe?g|png|webp)$/iu.test(new URL(value).pathname) } catch { return false } }),
+  pageUrl: fixedUrl('commons.wikimedia.org', '/wiki/File:'),
+  author: text(300), license: z.enum(['CC BY 4.0', 'CC BY-SA 4.0', 'CC BY 3.0', 'CC BY-SA 3.0', 'CC0', 'Public domain']),
+  licenseUrl: fixedUrl('creativecommons.org', '/'),
+}).strict()
 export const attractionSchema = z.object({
-  id: text(512), name: text(200), categories: z.array(attractionCategorySchema).min(1).max(3)
+  id: text(512), name: text(200), categories: z.array(attractionCategorySchema).min(1).max(4)
     .refine(value => new Set(value).size === value.length),
-  sourceCategories: z.array(text(160)).min(1).max(300),
+  sourceCategories: z.array(text(160)).min(1).max(400),
   countryCode: z.literal('us'), state: stateCodeSchema, coordinates: coordinatesSchema,
   distanceMeters: z.number().min(0).max(ATTRACTION_RADIUS_METERS), address: text(500).nullable(),
   website: z.string().max(2048).refine(value => safeWebsite(value) === value).nullable(),
+  wikidata: wikidataIdSchema.optional(), commonsFile: commonsFileSchema.optional(), photo: attractionPhotoSchema.optional(),
 }).strict()
 export const attractionsRequestSchema = z.object({ descriptor: referenceSchema }).strict()
 export const attractionsDataSchema = z.object({
-  places: z.array(attractionSchema).max(60),
-  unavailable: z.array(attractionCategorySchema).max(3).refine(value => new Set(value).size === value.length),
+  places: z.array(attractionSchema).max(80),
+  unavailable: z.array(attractionCategorySchema).max(4).refine(value => new Set(value).size === value.length),
   retrievedAt: z.string().datetime(), partial: z.boolean(), coverageLimited: z.literal(true),
   reasons: z.array(z.enum(['source_coverage', 'result_limit', 'invalid_items', 'category_failure', 'deadline', 'rate_limited'])).max(6),
   retryAfterSeconds: z.number().int().min(1).max(86400).optional(),

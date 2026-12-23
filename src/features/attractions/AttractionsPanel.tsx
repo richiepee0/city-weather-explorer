@@ -6,7 +6,8 @@ import { distanceLabel } from '../../../shared/distance'
 import { useAttractions } from './useAttractions'
 import { attractionLinks } from './links'
 import type { WeatherResponse } from '../../../shared/contracts/weather'
-import { attractionSetting, orderAttractions, recommendationForecast } from '../../../shared/recommendations'
+import { attractionExplanation, attractionSetting, orderAttractions, recommendationForecast } from '../../../shared/recommendations'
+import { AttractionPhoto } from './AttractionPhoto'
 import { ForecastSuggestions } from './ForecastSuggestions'
 import { useForecastTime } from './useForecastTime'
 import styles from './AttractionsPanel.module.css'
@@ -16,7 +17,7 @@ export function AttractionsPanel({ selection, units, forecast, forecastFailed, f
 }) {
   const query = useAttractions(selection)
   const [category, setCategory] = useState<AttractionCategory | 'all'>('all')
-  const [limit, setLimit] = useState(12)
+  const [limit, setLimit] = useState(6)
   const [order, setOrder] = useState<'weather' | 'distance'>('weather')
   const data = query.data, places = data?.places ?? []
   const filtered = category === 'all' ? places : places.filter(place => place.categories.includes(category))
@@ -30,18 +31,18 @@ export function AttractionsPanel({ selection, units, forecast, forecastFailed, f
   const categoryUnavailable = category !== 'all' && data?.meta.unavailable.includes(category)
   const clock = new Intl.DateTimeFormat('en-US', { timeZone: selection.location.place.timeZone, month: 'short', day: 'numeric', hour: 'numeric', minute: '2-digit', timeZoneName: 'short' })
   return <section className={styles.panel} aria-labelledby="attractions-title">
-    <div className={styles.heading}><div><p className={styles.eyebrow}>Make a plan</p><h2 id="attractions-title">Places to explore near {selection.location.place.label}</h2></div>
+    <div className={styles.heading}><div><p className={styles.eyebrow}>Make a plan</p><h2 id="attractions-title" tabIndex={-1}>Places to explore near {selection.location.place.label}</h2></div>
       <button type="button" onClick={query.refresh} disabled={query.isFetching || query.limited}>{query.isFetching ? 'Finding places…' : 'Refresh places'}</button></div>
-    <p>Museums, parks, and landmarks within {distanceLabel(24140.16, units)}. Distances are approximate straight-line estimates.</p>
+    <p>Museums, parks, landmarks, and zoos within {distanceLabel(24140.16, units)}. Distances are approximate straight-line estimates.</p>
     {selection.location.kind === 'zip' && <p>Distances start at the ZIP area's representative point.</p>}
     <ForecastSuggestions forecast={outlook} units={units} matching={matching} active={suggested} nearestSelected={order === 'distance'} />
     <div role="group" aria-label="Attraction order" className={styles.filters}>
-      <button type="button" aria-pressed={suggested} disabled={!matching || !preference} onClick={() => { setOrder('weather'); setLimit(12) }}>Weather suggestions</button>
-      <button type="button" aria-pressed={!suggested} onClick={() => { setOrder('distance'); setLimit(12) }}>Nearest first</button>
+      <button type="button" aria-pressed={suggested} disabled={!matching || !preference} onClick={() => { setOrder('weather'); setLimit(6) }}>Weather suggestions</button>
+      <button type="button" aria-pressed={!suggested} onClick={() => { setOrder('distance'); setLimit(6) }}>Nearest first</button>
     </div>
     <div role="group" aria-label="Attraction categories" className={styles.filters}>
       {(['all', ...attractionCategories] as const).map(value => <button type="button" key={value} aria-pressed={category === value}
-        onClick={() => { setCategory(value); setLimit(12) }}>{value === 'all' ? 'All places' : attractionCategoryLabels[value]}
+        onClick={() => { setCategory(value); setLimit(6) }}>{value === 'all' ? 'All places' : attractionCategoryLabels[value]}
         {data && <span> ({value === 'all' ? places.length : places.filter(place => place.categories.includes(value)).length})</span>}</button>)}
     </div>
     <div aria-live="polite" aria-busy={query.isFetching}>
@@ -57,10 +58,10 @@ export function AttractionsPanel({ selection, units, forecast, forecastFailed, f
     </div>
     {displayed.length > 0 && <ul className={styles.grid}>{displayed.slice(0, limit).map(place => {
       const links = attractionLinks(place)
-      return <li className={styles.card} key={place.id}><p className={styles.category}>{place.categories.map(value => attractionCategoryLabels[value]).join(' · ')}</p>
-        {suggested && <p className={styles.setting}>{attractionSetting(place) === preference ? `Suggested ${preference} candidate`
-          : attractionSetting(place) === 'unknown' ? 'Weather suitability unclassified' : `${attractionSetting(place) === 'indoor' ? 'Indoor' : 'Outdoor'} candidate`}</p>}
-        <h3>{place.name}</h3><p>{distanceLabel(place.distanceMeters, units)} straight-line</p>
+      return <li className={styles.card} key={place.id}><AttractionPhoto key={`${place.id}:${place.photo?.url ?? 'none'}`} place={place} /><p className={styles.category}>{place.categories.map(value => attractionCategoryLabels[value]).join(' · ')}</p>
+        {suggested && <p className={styles.setting}>{attractionSetting(place) === preference ? `Good weather fit · ${preference === 'indoor' ? 'Indoors' : 'Outdoors'}`
+          : attractionSetting(place) === 'unknown' ? 'Weather fit unconfirmed' : `${attractionSetting(place) === 'indoor' ? 'Indoor' : 'Outdoor'} visit`}</p>}
+        <h3>{place.name}</h3><p className={styles.reason}>{attractionExplanation(place, outlook, units)}</p><p>{distanceLabel(place.distanceMeters, units)} straight-line</p>
         <p className={styles.address}>{place.address ?? 'Address unavailable.'}</p>
         <div className={styles.links}>
           <a href={links.map} target="_blank" rel="noopener noreferrer" aria-label={`View map for ${place.name} on Google Maps`}>View map</a>
@@ -68,8 +69,8 @@ export function AttractionsPanel({ selection, units, forecast, forecastFailed, f
           {place.website && <a href={place.website} target="_blank" rel="noopener noreferrer" aria-label={`Visit the website listed for ${place.name}`}>Website</a>}
         </div></li>
     })}</ul>}
-    {filtered.length > limit && <button type="button" className={styles.more} onClick={() => setLimit(value => value + 12)}>Show more places ({filtered.length - limit} remaining)</button>}
+    {filtered.length > limit && <button type="button" className={styles.more} onClick={() => setLimit(value => value + 6)}>Show more places ({filtered.length - limit} remaining)</button>}
     {data && <p className={styles.note}>Retrieved <time dateTime={data.meta.retrievedAt}>{clock.format(new Date(data.meta.retrievedAt))}</time>. Showing a bounded set of provider results; additional places may be missing.</p>}
-    <p className={styles.note}>Place information by <a href="https://www.geoapify.com/" target="_blank" rel="noreferrer">Geoapify</a> · <a href="https://www.openstreetmap.org/copyright" target="_blank" rel="noreferrer">© OpenStreetMap contributors</a>. Maps and website links open another site.</p>
+    <p className={styles.note}>Place information by <a href="https://www.geoapify.com/" target="_blank" rel="noreferrer">Geoapify</a> · <a href="https://www.openstreetmap.org/copyright" target="_blank" rel="noreferrer">© OpenStreetMap contributors</a>. Photos load from Wikimedia when available; credits appear with each photo. Illustrations are labelled. Maps and website links open another site.</p>
   </section>
 }

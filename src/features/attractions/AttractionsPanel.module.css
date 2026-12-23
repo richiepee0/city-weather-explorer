@@ -8,7 +8,7 @@
 .panel button:focus-visible, .panel a:focus-visible { outline: 3px solid var(--color-accent); outline-offset: 3px; }
 .filters { display: flex; flex-wrap: wrap; gap: .5rem; margin: 1.25rem 0; }
 .filters button[aria-pressed=true] { background: var(--color-text); color: white; }
-.grid { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); list-style: none; padding: 0; margin: 1.25rem 0; gap: 1rem; }
+.grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, 15rem), 1fr)); list-style: none; padding: 0; margin: 1.25rem 0; gap: 1rem; }
 .card { padding: clamp(.5rem, 3vw, 1.2rem); border: 1px solid var(--color-border); border-radius: .75rem; min-width: 0; display: flex; flex-direction: column; }
 .card h3 { font-size: 1.1rem; letter-spacing: -.02em; margin: .3rem 0 .6rem; overflow-wrap: anywhere; }
 .card p { margin: .3rem 0; }
@@ -24,5 +24,12 @@
 .suggestions p { margin: .45rem 0; }
 .forecastHours { font-weight: 600; }
 .card .setting { font-size: .75rem; font-weight: 600; color: var(--color-text); }
-@media (max-width: 900px) { .grid { grid-template-columns: repeat(2, minmax(0, 1fr)); } }
 @media (max-width: 550px) { .grid { grid-template-columns: minmax(0, 1fr); } }
+.photo { margin: 0 0 .8rem; }
+.photo img { display: block; width: 100%; height: auto; aspect-ratio: 16 / 9; object-fit: contain; border-radius: .5rem; background: var(--color-background); }
+.photo figcaption { font-size: .68rem; line-height: 1.5; color: var(--color-muted); margin-top: .4rem; }
+.photo figcaption a { color: inherit; }
+.photoFallback { display: flex; flex-direction: column; align-items: center; justify-content: center; padding: .6rem; gap: .25rem; border-radius: .5rem; background: #edf2e9; color: var(--color-muted); font-size: .7rem; text-align: center; }
+.photoFallback svg { width: min(100%, 160px); height: 80px; fill: none; stroke: var(--color-accent); stroke-width: 2; }
+.card .reason { margin: .5rem 0 .75rem; padding-left: .75rem; border-left: 3px solid var(--color-accent); font-size: .8rem; }
+.consumerLead { font-weight: 700; }

@@ -1,6 +1,6 @@
 # City Weather Explorer
 
-A US-focused React portfolio project for local weather, nearby-city comparisons, and attraction discovery through city, ZIP code, or device-location search.
+Find somewhere nearby that fits the weather: discover unique museums, parks, landmarks and zoos, understand each weather recommendation, and choose a place to visit. A US-focused React and Cloudflare Worker application with city, ZIP and one-time device-location search.
 
 Work is tracked in Jira. The initial foundation was delivered under **SCRUM-8**; **SCRUM-9** tracks preview hosting and request-budget validation. **SCRUM-10** adds the location API.
 
@@ -8,7 +8,7 @@ Work is tracked in Jira. The initial foundation was delivered under **SCRUM-8**;
 
 The React shell connects to a same-origin Cloudflare Worker at `/api/health`. The interface reports service availability and allows a manual retry. Unknown API routes return JSON errors rather than the SPA's HTML.
 
-The application supports US city/ZIP search, location selection, an Open-Meteo weather view with current conditions, the next 24 hours and a seven-day outlook, nearby-city comparisons, named attraction browsing by category, and explained weather-based attraction suggestions. Provider access uses shared request budgets and runtime configuration. The default/production build keeps provider access disabled and needs no Geoapify key or Cloudflare account to run locally. SCRUM-14 attractions and SCRUM-15 forecast suggestions were deployed and owner-accepted. SCRUM-16 adds visitor-triggered, one-time device location and was merged, deployed and owner-accepted. SCRUM-17 reviews mobile usability, accessibility and complete journeys. See [selected weather](docs/weather.md), [nearby-city comparisons](docs/nearby.md), [attractions](docs/attractions.md), [forecast suggestions](docs/recommendations.md), [device location](docs/device-location.md) and [accessibility review](docs/accessibility-review.md) for contracts and validation gates.
+The application supports US city/ZIP search, location selection, an Open-Meteo weather view with current conditions, the next 24 hours and a seven-day outlook, nearby-city comparisons, named attraction browsing by category, and explained weather-based attraction suggestions. Provider access uses shared request budgets and runtime configuration. The default/production build keeps provider access disabled and needs no Geoapify key or Cloudflare account to run locally. SCRUM-14 attractions and SCRUM-15 forecast suggestions were deployed and owner-accepted. SCRUM-16 adds visitor-triggered, one-time device location and was merged, deployed and owner-accepted. SCRUM-17 was merged and deployed; the owner passed the phone test, with actual screen-reader acceptance still pending. SCRUM-18 improves consumer planning with venue deduplication, per-place weather explanations, credited photos when available, zoos and a collapsed seven-day outlook. See [selected weather](docs/weather.md), [nearby-city comparisons](docs/nearby.md), [attractions](docs/attractions.md), [forecast suggestions](docs/recommendations.md), [device location](docs/device-location.md), [accessibility review](docs/accessibility-review.md) and [consumer planning](docs/consumer-planning.md) for contracts and validation gates.
 
 ## Prerequisites
 

@@ -64,7 +64,7 @@ describe('visitor-triggered device location', () => {
   it('resolves once and loads weather, nearby/attraction sections and suggestions with focus and no persistent coordinates', async () => {
     renderApp(); get.mockImplementation(success => success(position()))
     await userEvent.click(screen.getByRole('button', { name: 'Use my location' }))
-    expect(await screen.findByText('Suggested indoor candidate')).toBeInTheDocument()
+    expect(await screen.findByText('Good weather fit · Indoors')).toBeInTheDocument()
     expect(screen.getByText(/Using your device location, which may be approximate/)).toBeInTheDocument()
     await waitFor(() => expect(screen.getByRole('heading', { name: 'Weather in Newark, NJ' })).toHaveFocus())
     expect(get).toHaveBeenCalledTimes(1); expect(watch).not.toHaveBeenCalled()
@@ -105,7 +105,7 @@ describe('visitor-triggered device location', () => {
     expect(searches).toBe(1); expect(screen.queryByText(/Using your device location/)).not.toBeInTheDocument()
   })
   it('preserves an existing selected city and its weather when device permission is denied', async () => {
-    renderApp(); await manualSelection(); await screen.findByText('Suggested indoor candidate')
+    renderApp(); await manualSelection(); await screen.findByText('Good weather fit · Indoors')
     get.mockImplementation((_success, failure) => failure({ code: 1 }))
     await userEvent.click(screen.getByRole('button', { name: 'Use my location' }))
     expect(await screen.findByRole('alert')).toHaveTextContent(/permission was denied/)
@@ -116,7 +116,7 @@ describe('visitor-triggered device location', () => {
     renderApp(); await userEvent.click(screen.getByRole('button', { name: 'Use my location' }))
     await userEvent.click(screen.getByRole('button', { name: 'Cancel location request' }))
     await userEvent.click(screen.getByRole('button', { name: 'Use my location' }))
-    get.mock.calls[1][0](position()); await screen.findByText('Suggested indoor candidate')
+    get.mock.calls[1][0](position()); await screen.findByText('Good weather fit · Indoors')
     get.mock.calls[0][0]({ coords: { latitude: 1, longitude: 2, accuracy: 50 }, timestamp: Date.now() })
     expect(resolves).toBe(1); expect(get).toHaveBeenCalledTimes(2)
   })
@@ -150,7 +150,7 @@ describe('visitor-triggered device location', () => {
   it('removes the old device query data when switching back to a city search', async () => {
     const { client } = renderApp(); get.mockImplementation(success => success(position()))
     await userEvent.click(screen.getByRole('button', { name: 'Use my location' }))
-    await screen.findByText('Suggested indoor candidate'); await manualSelection()
+    await screen.findByText('Good weather fit · Indoors'); await manualSelection()
     await waitFor(() => expect(client.getQueryCache().getAll().some(query => String(query.queryKey[1]).startsWith('device:'))).toBe(false))
     expect(screen.queryByText(/Using your device location/)).not.toBeInTheDocument()
   })

@@ -41,3 +41,5 @@
 .attribution a { color: inherit; }
 .privacy { margin-bottom: 0; }
 @media (max-width: 700px) { .current { grid-template-columns: 1fr; gap: 1.5rem; } .days li { grid-template-columns: repeat(auto-fit, minmax(min(100%, 7rem), 1fr)); gap: .5rem; } .days li > strong { text-align: left; } }
+.dailyToggle { display: flex; width: 100%; align-items: center; justify-content: space-between; gap: 1rem; padding: .75rem; border: 1px solid var(--color-control-border); border-radius: .5rem; background: transparent; color: var(--color-text); font: inherit; text-align: left; }
+.dailyToggle span { font-size: 1.5rem; }

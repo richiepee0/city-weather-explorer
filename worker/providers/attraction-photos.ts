@@ -1,0 +1,114 @@
+import { z } from 'zod'
+import { attractionPhotoSchema, commonsFileSchema, type Attraction } from '../../shared/contracts/attractions'
+import { compareText } from '../../shared/attraction-identity'
+import { ApiFault, readLimitedJson } from '../http'
+
+type Photo = z.infer<typeof attractionPhotoSchema>
+type Entry<T> = { value: T; until: number }
+const licenseUrls: Record<Photo['license'], string> = {
+  'CC BY 4.0': 'https://creativecommons.org/licenses/by/4.0/', 'CC BY-SA 4.0': 'https://creativecommons.org/licenses/by-sa/4.0/',
+  'CC BY 3.0': 'https://creativecommons.org/licenses/by/3.0/', 'CC BY-SA 3.0': 'https://creativecommons.org/licenses/by-sa/3.0/',
+  CC0: 'https://creativecommons.org/publicdomain/zero/1.0/', 'Public domain': 'https://creativecommons.org/publicdomain/mark/1.0/',
+}
+const metadataText = (value: string) => value.replace(/<[^>]*>/gu, '').replace(/&amp;/gu, '&').replace(/&quot;/gu, '"')
+  .replace(/&#39;|&apos;/gu, "'").replace(/&nbsp;/gu, ' ').replace(/&#(x[\da-f]+|\d+);/giu, (_match, digits: string) => {
+    const code = digits.toLowerCase().startsWith('x') ? parseInt(digits.slice(1), 16) : Number(digits)
+    return code >= 32 && code <= 0x10ffff && !(code >= 0xd800 && code <= 0xdfff) ? String.fromCodePoint(code) : ''
+  }).replace(/\s+/gu, ' ').trim()
+const entitiesSchema = z.object({ entities: z.record(z.string(), z.object({ claims: z.object({ P18: z.array(z.object({
+  rank: z.string().optional(), mainsnak: z.object({ datavalue: z.object({ value: z.string(), type: z.literal('string') }) }),
+})).max(100).optional() }).optional() })) })
+const filesSchema = z.object({ query: z.object({ pages: z.array(z.object({ title: z.string(), imageinfo: z.array(z.object({
+  thumburl: z.string().optional(), descriptionurl: z.string(), mime: z.string(),
+  extmetadata: z.record(z.string(), z.object({ value: z.string() })),
+})).max(1).optional() })).max(50) }) })
+
+// Optional media enrichment uses exact source-supplied venue references, never
+// name/image search. Metadata-only caches contain no visitor origin or identity.
+export class AttractionPhotos {
+  private readonly entities = new Map<string, Entry<string | null>>()
+  private readonly files = new Map<string, Entry<Photo | null>>()
+  private busy = false
+  private retryAt = 0
+  private readonly fetcher: typeof fetch
+  private readonly now: () => number
+  constructor(fetcher: typeof fetch = fetch, now = Date.now) { this.fetcher = fetcher; this.now = now }
+  private get<T>(cache: Map<string, Entry<T>>, key: string) {
+    const entry = cache.get(key)
+    if (entry && entry.until > this.now()) return entry
+    cache.delete(key); return undefined
+  }
+  private put<T>(cache: Map<string, Entry<T>>, key: string, value: T) {
+    cache.delete(key)
+    if (cache.size >= 256) cache.delete(cache.keys().next().value!)
+    cache.set(key, { value, until: this.now() + (value === null ? 3600000 : 86400000) })
+  }
+  private async request(host: 'www.wikidata.org' | 'commons.wikimedia.org', params: Record<string, string>, deadline: number) {
+    if (this.now() >= deadline || this.now() < this.retryAt) return null
+    const url = new URL(`https://${host}/w/api.php`)
+    for (const [key, value] of Object.entries({ ...params, format: 'json', formatversion: '2', maxlag: '5' })) url.searchParams.set(key, value)
+    const controller = new AbortController(), timeoutMs = Math.min(1800, deadline - this.now())
+    const timer = setTimeout(() => controller.abort(), timeoutMs)
+    try {
+      const response = await this.fetcher(url, { redirect: 'manual', signal: controller.signal,
+        headers: { Accept: 'application/json', 'User-Agent': 'CityWeatherExplorer/0.1 (https://github.com/richiepee0/city-weather-explorer)' } })
+      if (response.status === 429 || response.status === 503) {
+        const raw = response.headers.get('Retry-After'), seconds = raw && /^\d+$/u.test(raw) ? Number(raw) : 60
+        this.retryAt = this.now() + Math.min(86400, Math.max(1, seconds)) * 1000
+      }
+      if (!response.ok || !/^application\/(?:[\w.+-]+\+)?json(?:;|$)/iu.test(response.headers.get('Content-Type') ?? '')) return null
+      const fault = new ApiFault(502, 'PROVIDER_INVALID_RESPONSE', 'Photo metadata unavailable.')
+      return await readLimitedJson(response.body, host === 'www.wikidata.org' ? 2 * 1024 * 1024 : 512 * 1024, Math.max(1, deadline - this.now()), fault, fault)
+    } catch { return null } finally { clearTimeout(timer) }
+  }
+  async enrich(places: Attraction[], remainingDeadline = this.now() + 3000): Promise<Attraction[]> {
+    if (places.length > 80 || this.busy || this.now() >= remainingDeadline) return places
+    this.busy = true
+    const deadline = Math.min(remainingDeadline, this.now() + 3000)
+    try {
+      const ids = [...new Set(places.filter(place => !place.commonsFile).flatMap(place => place.wikidata ? [place.wikidata] : []))].sort(compareText)
+      const missing = ids.filter(id => !this.get(this.entities, id))
+      // At most 80 venues: two entity batches and two file batches, no retries.
+      for (let start = 0; start < missing.length && this.now() < deadline; start += 50) {
+        const batch = missing.slice(start, start + 50)
+        const parsed = entitiesSchema.safeParse(await this.request('www.wikidata.org', { action: 'wbgetentities', ids: batch.join('|'), props: 'claims' }, deadline))
+        if (!parsed.success) break
+        for (const id of batch) {
+          const images = (parsed.data.entities[id]?.claims?.P18 ?? []).filter(image => image.rank !== 'deprecated')
+            .sort((a, b) => Number(b.rank === 'preferred') - Number(a.rank === 'preferred') || compareText(a.mainsnak.datavalue.value, b.mainsnak.datavalue.value))
+          const file = images.map(image => commonsFileSchema.safeParse(`File:${image.mainsnak.datavalue.value}`)).find(value => value.success)
+          this.put(this.entities, id, file?.success ? file.data : null)
+        }
+      }
+      const fileFor = (place: Attraction) => place.commonsFile ?? (place.wikidata ? this.get(this.entities, place.wikidata)?.value : null)
+      const files = [...new Set(places.flatMap(place => fileFor(place) ? [fileFor(place)!] : []))].sort(compareText)
+      const absent = files.filter(file => !this.get(this.files, file))
+      for (let start = 0; start < absent.length && this.now() < deadline; start += 50) {
+        const batch = absent.slice(start, start + 50)
+        const parsed = filesSchema.safeParse(await this.request('commons.wikimedia.org', { action: 'query', titles: batch.join('|'), prop: 'imageinfo',
+          iiprop: 'url|mime|extmetadata', iiurlwidth: '640', iiextmetadatafilter: 'Artist|LicenseShortName|LicenseUrl|Restrictions' }, deadline))
+        if (!parsed.success) break
+        for (const file of batch) {
+          const page = parsed.data.query.pages.find(page => page.title.replace(/_/gu, ' ') === file.replace(/_/gu, ' ')), info = page?.imageinfo?.[0]
+          let photo: Photo | null = null
+          if (info && ['image/jpeg', 'image/png', 'image/webp'].includes(info.mime) && !info.extmetadata.Restrictions?.value) {
+            const license = info.extmetadata.LicenseShortName?.value as Photo['license']
+            const expected = licenseUrls[license], supplied = info.extmetadata.LicenseUrl?.value?.replace(/^http:/u, 'https:')
+            // A recognized licence and its matching URL are both required. Metadata
+            // HTML is reduced to plain text, never inserted as markup.
+            if (expected && supplied === expected) {
+              const value = attractionPhotoSchema.safeParse({ url: info.thumburl, pageUrl: info.descriptionurl,
+                author: metadataText(info.extmetadata.Artist?.value ?? ''), license, licenseUrl: expected })
+              if (value.success) photo = value.data
+            }
+          }
+          this.put(this.files, file, photo)
+        }
+      }
+      return places.map(place => {
+        const file = fileFor(place), photo = file ? this.get(this.files, file)?.value : null
+        return photo ? { ...place, photo } : place
+      })
+    } finally { this.busy = false }
+  }
+}
