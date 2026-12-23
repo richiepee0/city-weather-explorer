@@ -51,7 +51,11 @@ async function choose(page: Page, zip = false) {
   await page.getByRole('button', { name: zip ? 'Newark, NJ 07102 →' : 'Newark, NJ →', exact: true }).click()
   await expect(page.getByRole('heading', { name: zip ? 'Weather in Newark, NJ 07102' : 'Weather in Newark, NJ', exact: true })).toBeFocused()
   await expect(page.getByRole('heading', { name: 'Fixture Museum', exact: true })).toBeVisible()
-  await expect(page.getByRole('complementary', { name: 'Nearby cities' }).getByRole('button', { name: /^Refresh card for/ }).last()).toBeEnabled()
+  // Waiting for the last currently matching refresh button can finish early
+  // while the other card still says Updating. Wait for both named cards.
+  for (const city of ['Harrison, NJ', 'Kearny, NJ']) {
+    await expect(page.getByRole('button', { name: `Refresh card for ${city}`, exact: true })).toBeEnabled()
+  }
 }
 async function fits(page: Page) {
   expect(await page.evaluate(() => document.documentElement.scrollWidth <= document.documentElement.clientWidth + 1)).toBe(true)
@@ -71,6 +75,7 @@ for (const width of [320, 768, 1280]) test(`full attraction journey reflows and 
   const state = await fixture(page); await page.setViewportSize({ width, height: 900 }); await page.goto('/'); await choose(page)
   await fits(page)
   const places = page.getByRole('region', { name: 'Places to explore near Newark, NJ', exact: true })
+  expect(state.weather).toBe(3) // selected city plus both nearby cards have settled
   const before = { weather: state.weather, places: state.places }
   await places.getByRole('button', { name: /^Museums/ }).click()
   await expect(places.getByRole('listitem')).toHaveCount(2)
