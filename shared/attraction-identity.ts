@@ -7,7 +7,7 @@ export const venueName = (value: string) => value.normalize('NFKD').replace(/\p{
   .replace(/&/gu, ' and ').replace(/[^\p{L}\p{N}]+/gu, ' ').trim().replace(/^the /u, '')
 const recordKey = (place: Attraction) => JSON.stringify([place.name, place.state, place.coordinates.lat, place.coordinates.lon,
   place.address, place.website, [...place.categories].sort(compareText), [...place.sourceCategories].sort(compareText),
-  place.wikidata ?? '', place.commonsFile ?? '', place.photo?.url ?? ''])
+  place.wikidata ?? '', place.commonsFile ?? '', place.photo ? [place.photo.url, place.photo.pageUrl, place.photo.author, place.photo.license, place.photo.licenseUrl] : null])
 const order = (a: Attraction, b: Attraction) => a.distanceMeters - b.distanceMeters || compareText(a.id, b.id) || compareText(recordKey(a), recordKey(b))
 function sameVenue(a: Attraction, b: Attraction) {
   if (a.state !== b.state) return false
