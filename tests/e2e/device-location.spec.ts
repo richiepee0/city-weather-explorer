@@ -1,12 +1,28 @@
 import type { LocationResolveResponse } from '../../shared/contracts/location'
-import { expect, test } from '@playwright/test'
+import { expect, test, type Page } from '@playwright/test'
 import { recommendationAttractions, recommendationWeather } from '../worker/recommendations-fixtures'
 import { nearbyFixture } from '../worker/nearby-fixtures'
 import { resolvedFixture } from '../worker/weather-fixtures'
 
-test('a one-time emulated browser position loads the full dashboard with keyboard access at 320px', async ({ page, context }) => {
+async function positionFixture(page: Page, browserName: string, latitude: number, longitude: number) {
+  // Chromium exercises the native Playwright position override. Firefox/WebKit
+  // use a deterministic callback because their emulation returns a position
+  // rejected by the application's current-position validation. The same UI and
+  // resolve request are exercised; real device acquisition remains manual.
+  if (browserName === 'chromium') return
+  await page.addInitScript(({ latitude, longitude }) => {
+    Object.defineProperty(navigator, 'geolocation', { configurable: true, value: {
+      getCurrentPosition(success: PositionCallback) {
+        queueMicrotask(() => success({ timestamp: Date.now(), coords: { latitude, longitude, accuracy: 50, altitude: null, altitudeAccuracy: null, heading: null, speed: null }, toJSON() { return {} } } as GeolocationPosition))
+      },
+    } })
+  }, { latitude, longitude })
+}
+
+test('a one-time emulated browser position loads the full dashboard with keyboard access at 320px', async ({ page, context, browserName }) => {
   await context.grantPermissions(['geolocation'])
   await context.setGeolocation({ latitude: 40.74, longitude: -74.17, accuracy: 50 })
+  await positionFixture(page, browserName, 40.74, -74.17)
   const selected: LocationResolveResponse = resolvedFixture(); selected.location.kind = 'device'; selected.location.place.coordinates = { lat: 40.74, lon: -74.17 }
   let resolves = 0, weatherCalls = 0, attractionCalls = 0
   await page.route('**/api/locations/resolve', route => {
@@ -55,9 +71,10 @@ test('denied browser permission offers manual search without resolving or reques
   expect(resolves).toBe(0)
 })
 
-test('an unsupported resolved origin remains recoverable with no weather or attraction requests', async ({ page, context }) => {
+test('an unsupported resolved origin remains recoverable with no weather or attraction requests', async ({ page, context, browserName }) => {
   await context.grantPermissions(['geolocation'])
   await context.setGeolocation({ latitude: 5.6, longitude: -.2, accuracy: 50 })
+  await positionFixture(page, browserName, 5.6, -.2)
   let resolves = 0, dependents = 0
   await page.route('**/api/locations/resolve', route => {
     resolves++; return route.fulfill({ status: 422, json: { error: { code: 'UNSUPPORTED_LOCATION' } } })

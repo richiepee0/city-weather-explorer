@@ -1,4 +1,4 @@
-.panel { margin: 0 0 3rem; padding: clamp(1rem, 3vw, 2rem); min-width: 0; border: 1px solid var(--color-border); border-radius: 1rem; background: var(--color-surface); }
+.panel { margin: 0 0 3rem; padding: clamp(.5rem, 3vw, 2rem); min-width: 0; border: 1px solid var(--color-border); border-radius: 1rem; background: var(--color-surface); }
 .heading { display: flex; flex-wrap: wrap; justify-content: space-between; align-items: center; gap: 1rem; }
 .heading h2 { margin: 0; font-size: clamp(1.3rem, 3vw, 1.8rem); letter-spacing: -.035em; overflow-wrap: anywhere; }
 .eyebrow { color: var(--color-accent); text-transform: uppercase; font-size: .7rem; font-weight: 700; letter-spacing: .12em; margin: 0 0 .5rem; }
@@ -9,7 +9,7 @@
 .filters { display: flex; flex-wrap: wrap; gap: .5rem; margin: 1.25rem 0; }
 .filters button[aria-pressed=true] { background: var(--color-text); color: white; }
 .grid { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); list-style: none; padding: 0; margin: 1.25rem 0; gap: 1rem; }
-.card { padding: 1.2rem; border: 1px solid var(--color-border); border-radius: .75rem; min-width: 0; display: flex; flex-direction: column; }
+.card { padding: clamp(.5rem, 3vw, 1.2rem); border: 1px solid var(--color-border); border-radius: .75rem; min-width: 0; display: flex; flex-direction: column; }
 .card h3 { font-size: 1.1rem; letter-spacing: -.02em; margin: .3rem 0 .6rem; overflow-wrap: anywhere; }
 .card p { margin: .3rem 0; }
 .card .category { color: var(--color-accent); font-size: .7rem; font-weight: 700; }
@@ -19,7 +19,7 @@
 .warning { padding: .8rem 1rem; border: 1px solid var(--color-border); border-radius: .5rem; }
 .more { margin-bottom: .75rem; }
 .panel .note { font-size: .75rem; }
-.suggestions { padding: 1rem; margin: 1rem 0; border: 1px solid var(--color-border); border-radius: .65rem; }
+.suggestions { padding: clamp(.5rem, 3vw, 1rem); margin: 1rem 0; border: 1px solid var(--color-border); border-radius: .65rem; }
 .suggestions h3 { margin: 0 0 .5rem; font-size: 1rem; }
 .suggestions p { margin: .45rem 0; }
 .forecastHours { font-weight: 600; }

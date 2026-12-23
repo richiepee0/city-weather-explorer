@@ -1,4 +1,4 @@
-.panel { min-width: 0; padding: clamp(1rem, 3vw, 2rem); margin: 0 0 3rem; border: 1px solid var(--color-border); border-radius: 1rem; background: var(--color-surface); }
+.panel { min-width: 0; padding: clamp(.5rem, 3vw, 2rem); margin: 0 0 3rem; border: 1px solid var(--color-border); border-radius: 1rem; background: var(--color-surface); }
 .heading { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 1.25rem; }
 .heading h2 { margin: 0; font-size: clamp(1.4rem, 4vw, 2rem); letter-spacing: -0.04em; overflow-wrap: anywhere; }
 .eyebrow { color: var(--color-accent); text-transform: uppercase; letter-spacing: .12em; font-size: .7rem; font-weight: 700; margin: 0 0 .5rem; }
@@ -16,7 +16,7 @@
 .temperature { font-size: clamp(3rem, 8vw, 5.5rem); line-height: 1.1; letter-spacing: -.06em; margin: .5rem 0; }
 .temperature[data-unavailable=true] { font-size: 1.6rem; letter-spacing: -.02em; overflow-wrap: anywhere; }
 .condition { margin: 0; font-size: 1.1rem; }
-.measurements { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 1rem; margin: 0; }
+.measurements { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, 5rem), 1fr)); gap: 1rem; margin: 0; }
 .measurements dt { font-size: .8rem; color: var(--color-muted); margin-bottom: .5rem; }
 .measurements dd { margin: 0; font-size: 1.15rem; font-weight: 600; overflow-wrap: anywhere; }
 .timestamps, .summaryNote, .attribution, .privacy { font-size: .75rem; line-height: 1.7; color: var(--color-muted); }
@@ -40,4 +40,4 @@
 .partial { display: block; font-size: .7rem; color: var(--color-muted); margin-top: .25rem; }
 .attribution a { color: inherit; }
 .privacy { margin-bottom: 0; }
-@media (max-width: 700px) { .current { grid-template-columns: 1fr; gap: 1.5rem; } .days li { grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); gap: .5rem; } .days li > strong { text-align: left; } }
+@media (max-width: 700px) { .current { grid-template-columns: 1fr; gap: 1.5rem; } .days li { grid-template-columns: repeat(auto-fit, minmax(min(100%, 5rem), 1fr)); gap: .5rem; } .days li > strong { text-align: left; } }

@@ -118,6 +118,10 @@ test('200-percent text and WCAG text spacing preserve the narrow-screen controls
   await fits(page)
   await expect(page.getByRole('button', { name: 'Use my location', exact: true })).toBeVisible()
   await expect(page.getByRole('heading', { name: 'Seven-day outlook' })).toBeVisible()
+  // Reflow must leave readable columns, not merely wrap every word into a
+  // single-character strip that happens to avoid horizontal overflow.
+  const terms = await page.getByRole('term').evaluateAll(elements => elements.map(element => element.getBoundingClientRect().width))
+  expect(terms.every(width => width >= 140)).toBe(true)
   await info.attach('enlarged-text.png', { body: await page.screenshot({ fullPage: true }), contentType: 'image/png' })
 })
 

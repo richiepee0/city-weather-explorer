@@ -1,4 +1,4 @@
-.page { max-width: 1180px; margin: 0 auto; padding: 0 clamp(1.25rem, 5vw, 4rem); }
+.page { max-width: 1180px; margin: 0 auto; padding: 0 clamp(.5rem, 5vw, 4rem); }
 .header { flex-wrap: wrap; padding-block: 1rem; min-height: 108px; display: flex; align-items: center; justify-content: space-between; gap: 1rem; border-bottom: 1px solid var(--color-border); }
 .brand { min-width: 0; max-width: 100%; display: flex; align-items: center; gap: 0.8rem; color: var(--color-text); text-decoration: none; font-size: 0.875rem; line-height: 1.25; }
 .brand strong { font-size: 1.15rem; font-weight: 650; }
@@ -28,7 +28,7 @@
 @media (max-width: 900px) { .orbit { width: 230px; height: 230px; top: 100px; opacity: 0.7; } .orbit span { width: 120px; height: 120px; } }
 @media (max-width: 700px) { .header { flex-wrap: wrap; padding-block: 1rem; min-height: 88px; } .orbit { display: none; } .grid { grid-template-columns: 1fr; } .number { margin-bottom: 1rem; } .hero { padding-bottom: 3.5rem; } }
 
-.searchForm { position: relative; z-index: 2; max-width: 550px; padding: 1.25rem; background: var(--color-surface); border: 1px solid var(--color-border); border-radius: 0.85rem; }
+.searchForm { position: relative; z-index: 2; max-width: 550px; padding: clamp(.5rem, 3vw, 1.25rem); background: var(--color-surface); border: 1px solid var(--color-border); border-radius: 0.85rem; }
 .searchForm label { display: block; font-size: 0.95rem; font-weight: 650; margin-bottom: 0.65rem; }
 .searchRow { display: flex; gap: 0.6rem; }
 .searchRow input { flex: 1; min-width: 0; padding: 0.85rem; font: inherit; border: 1px solid var(--color-control-border); border-radius: 0.45rem; background: white; color: var(--color-text); }
@@ -56,3 +56,5 @@
 .heroSelected .searchForm { margin-top: 1.5rem; }
 .selectedLabel { font-size: .85rem; margin: 1rem 0 0; }
 
+
+@media (max-width: 420px) { .hero h1 { font-size: 2rem; } }
