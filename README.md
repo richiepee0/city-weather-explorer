@@ -8,7 +8,7 @@ Work is tracked in Jira. The initial foundation was delivered under **SCRUM-8**;
 
 The React shell connects to a same-origin Cloudflare Worker at `/api/health`. The interface reports service availability and allows a manual retry. Unknown API routes return JSON errors rather than the SPA's HTML.
 
-The application supports US city/ZIP search, location selection, an Open-Meteo weather view with current conditions, the next 24 hours and a seven-day outlook, nearby-city comparisons, named attraction browsing by category, and explained weather-based attraction suggestions. Provider access uses shared request budgets and runtime configuration. The default/production build keeps provider access disabled and needs no Geoapify key or Cloudflare account to run locally. SCRUM-14 attractions and SCRUM-15 forecast suggestions were deployed and owner-accepted. SCRUM-16 adds a visitor-triggered, one-time device-location action; its deployed acceptance remains pending review/merge. See [selected weather](docs/weather.md), [nearby-city comparisons](docs/nearby.md), [attractions](docs/attractions.md), [forecast suggestions](docs/recommendations.md) and [device location](docs/device-location.md) for contracts and validation gates.
+The application supports US city/ZIP search, location selection, an Open-Meteo weather view with current conditions, the next 24 hours and a seven-day outlook, nearby-city comparisons, named attraction browsing by category, and explained weather-based attraction suggestions. Provider access uses shared request budgets and runtime configuration. The default/production build keeps provider access disabled and needs no Geoapify key or Cloudflare account to run locally. SCRUM-14 attractions and SCRUM-15 forecast suggestions were deployed and owner-accepted. SCRUM-16 adds visitor-triggered, one-time device location and was merged, deployed and owner-accepted. SCRUM-17 reviews mobile usability, accessibility and complete journeys. See [selected weather](docs/weather.md), [nearby-city comparisons](docs/nearby.md), [attractions](docs/attractions.md), [forecast suggestions](docs/recommendations.md), [device location](docs/device-location.md) and [accessibility review](docs/accessibility-review.md) for contracts and validation gates.
 
 ## Prerequisites
 
@@ -46,18 +46,18 @@ npm run test:runtime
 
 `npm run check` runs lint, tests, and the production build (including all TypeScript checks). `npm run types:generate` regenerates `worker-configuration.d.ts` from `cloudflare.config.ts` using the project-local Cloudflare CLI (`cf`). Commit regenerated types when bindings change. `npm run preview` serves the production build locally after a build; it does not deploy it.
 
-Browser smoke tests verify the real local Worker, API error routing, a 320px layout, and keyboard skip navigation:
+Browser checks exercise the real local Worker and controlled UI journeys across Chromium, Firefox and WebKit, including axe scans, keyboard navigation, reflow and error recovery:
 
 ```sh
-npx playwright install chromium
+npx playwright install chromium firefox webkit
 npm run test:e2e
 ```
 
-If Chrome is already installed, it can be used instead. Set `PLAYWRIGHT_CHANNEL=chrome` in the command environment (`$env:PLAYWRIGHT_CHANNEL = 'chrome'` in PowerShell), then run `npm run test:e2e`.
+If Chrome is already installed, it can be used instead. Set `PLAYWRIGHT_CHANNEL=chrome` in the command environment (`$env:PLAYWRIGHT_CHANNEL = 'chrome'` in PowerShell), then run `npm run test:e2e -- --project=chromium`. This selects only the Chromium project; Firefox and WebKit still need their matching Playwright browsers.
 
 Smoke tests disable Cloudflare's optional request-metadata lookup for deterministic local runs. The optional Worker inspector listener is disabled in `vite.config.ts`; enable it there if you need Worker debugging.
 
-GitHub's `Project checks` workflow runs the checks and Chromium smoke tests on pull requests and changes to main. It does not deploy or consume weather/location quotas.
+GitHub's `Project checks` workflow runs the checks and the three-engine browser suite with saved accessibility reports on pull requests and changes to main. It does not deploy or consume weather/location quotas.
 
 ## Preview preparation
 
@@ -147,5 +147,5 @@ The Word planning documents and wireframes remain review references in Jira. Pla
 
 `POST /api/attractions` verifies an origin and requests up to twenty named museums, parks and landmarks per category inside fifteen miles. A deduplicated list supports local category filtering, local pagination, shared distance units and destination-only external links. Nearby/attraction provider steps share a bounded FIFO and the unchanged Geoapify daily allowance. [SCRUM-14](https://richiepee0.atlassian.net/jira/browse/SCRUM-14) and [the contract/acceptance notes](docs/attractions.md) record operating limits and pending live acceptance.
 
-Merge changes through reviewed pull requests after checks pass. CPU/quota profiling remains in progress under SCRUM-9. Location/search (SCRUM-10/SCRUM-11), selected weather (SCRUM-12, PR #9) and nearby comparisons (SCRUM-13, PR #10) are merged. On December 21, 2026 the owner accepted the weather preview, and a live Newark check displayed Harrison, East Newark, Kearny, East Orange and Irvington with distances/current weather. The broader nearby/provider profiling and release gates remain separate. SCRUM-14 named attractions and SCRUM-15 forecast suggestions are merged, deployed and owner-accepted. SCRUM-16 device-location UI is prepared for review; its live-device acceptance and the production release remain pending. No paid-plan change is included.
+Merge changes through reviewed pull requests after checks pass. CPU/quota profiling remains in progress under SCRUM-9. Location/search (SCRUM-10/SCRUM-11), selected weather (SCRUM-12, PR #9) and nearby comparisons (SCRUM-13, PR #10) are merged. On December 21, 2026 the owner accepted the weather preview, and a live Newark check displayed Harrison, East Newark, Kearny, East Orange and Irvington with distances/current weather. The broader nearby/provider profiling and release gates remain separate. SCRUM-14 named attractions and SCRUM-15 forecast suggestions are merged, deployed and owner-accepted. SCRUM-16 device-location UI is merged, deployed and owner-accepted. SCRUM-17 adds accessibility/mobile fixes and a three-engine review; its deployed manual acceptance and the production release remain pending. No paid-plan change is included.
 

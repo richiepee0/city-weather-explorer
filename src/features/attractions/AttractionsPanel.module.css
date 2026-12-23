@@ -3,7 +3,7 @@
 .heading h2 { margin: 0; font-size: clamp(1.3rem, 3vw, 1.8rem); letter-spacing: -.035em; overflow-wrap: anywhere; }
 .eyebrow { color: var(--color-accent); text-transform: uppercase; font-size: .7rem; font-weight: 700; letter-spacing: .12em; margin: 0 0 .5rem; }
 .panel p { line-height: 1.65; font-size: .875rem; overflow-wrap: anywhere; }
-.panel button { font: inherit; font-size: .85rem; padding: .65rem .85rem; background: white; color: var(--color-text); border: 1px solid var(--color-border); border-radius: .5rem; cursor: pointer; }
+.panel button { font: inherit; font-size: .85rem; padding: .65rem .85rem; background: white; color: var(--color-text); border: 1px solid var(--color-control-border); border-radius: .5rem; cursor: pointer; }
 .panel button:disabled { opacity: .6; cursor: wait; }
 .panel button:focus-visible, .panel a:focus-visible { outline: 3px solid var(--color-accent); outline-offset: 3px; }
 .filters { display: flex; flex-wrap: wrap; gap: .5rem; margin: 1.25rem 0; }
@@ -15,7 +15,7 @@
 .card .category { color: var(--color-accent); font-size: .7rem; font-weight: 700; }
 .address, .note { color: var(--color-muted); }
 .links { display: flex; flex-wrap: wrap; gap: .65rem; margin-top: auto; padding-top: 1rem; font-size: .8rem; }
-.links a { color: var(--color-text); }
+.links a { display: inline-flex; align-items: center; min-height: 44px; color: var(--color-text); }
 .warning { padding: .8rem 1rem; border: 1px solid var(--color-border); border-radius: .5rem; }
 .more { margin-bottom: .75rem; }
 .panel .note { font-size: .75rem; }

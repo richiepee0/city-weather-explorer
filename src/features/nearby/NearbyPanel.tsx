@@ -26,7 +26,8 @@ function CityCard({ city, units, onSelect }: { city: NearbyResponse['cities'][nu
       {data && weather.isStale && !weather.isFetching && !weather.isError && <p>Weather is over 15 minutes old.</p>}
     </div>
     <div className={styles.actions}><button type="button" onClick={() => onSelect(city.selection)}>Explore {city.selection.location.place.city}</button>
-      <button type="button" onClick={weather.refresh} disabled={weather.isFetching || weather.limited}>{weather.isFetching ? 'Updating…' : 'Refresh card'}</button></div>
+      <button type="button" aria-label={`${weather.isFetching ? 'Updating' : 'Refresh card'} for ${city.selection.location.place.label}`}
+        onClick={weather.refresh} disabled={weather.isFetching || weather.limited}>{weather.isFetching ? 'Updating…' : 'Refresh card'}</button></div>
   </li>
 }
 export function NearbyPanel({ selection, units, onSelect }: { selection: LocationResolveResponse; units: Units; onSelect: (selection: LocationResolveResponse) => void }) {
