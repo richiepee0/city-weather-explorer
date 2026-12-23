@@ -35,7 +35,7 @@ The new journeys cover:
 - Home and complete dashboard accessibility scans and a saved accessibility-tree representation.
 - City selection, filters, all loaded attractions, local pagination/order/units and page reflow at 320, 768 and 1280 CSS pixels, with screenshots. Enlarged-text weather columns must also retain readable widths, rather than only avoid overflow.
 - Keyboard skip navigation, input/results/selected-weather focus, unit focus outlines, hourly scrolling, unique nearby refresh names and city switching.
-- 200% text with increased line/paragraph/word/letter spacing, plus reduced-motion behavior. These are controlled layout checks, not a claim of testing every browser zoom/display combination.
+- 200% text with increased line/paragraph/word/letter spacing, plus reduced-motion behavior. Enlarged home/dashboard states are also scanned; viewport captures show each section without exceeding WebKit’s full-page image-size limit. These are controlled layout checks, not a claim of testing every browser zoom/display combination.
 - ZIP leading zeros and representative-origin distance labels.
 - Input-associated validation and announced result counts.
 - Failed weather/places refreshes retaining labelled data, paused recommendations and successful recovery.

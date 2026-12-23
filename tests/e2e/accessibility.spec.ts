@@ -113,16 +113,33 @@ test('keyboard search, forecast scrolling and nearby switching retain context an
 })
 
 test('200-percent text and WCAG text spacing preserve the narrow-screen controls and content', async ({ page }, info) => {
-  await fixture(page); await page.setViewportSize({ width: 320, height: 900 }); await page.goto('/'); await choose(page)
+  await fixture(page); await page.setViewportSize({ width: 320, height: 900 }); await page.goto('/')
   await page.addStyleTag({ content: 'html { font-size: 200% !important; } * { line-height: 1.5 !important; letter-spacing: .12em !important; word-spacing: .16em !important; } p { margin-bottom: 2em !important; }' })
-  await fits(page)
+  await fits(page); await scan(page, info, 'enlarged-home')
+  await page.getByRole('heading', { level: 1 }).evaluate(element => element.scrollIntoView({ block: 'start', behavior: 'instant' }))
+  await info.attach('enlarged-home.png', { body: await page.screenshot(), contentType: 'image/png' })
+  await choose(page); await fits(page)
   await expect(page.getByRole('button', { name: 'Use my location', exact: true })).toBeVisible()
   await expect(page.getByRole('heading', { name: 'Seven-day outlook' })).toBeVisible()
   // Reflow must leave readable columns, not merely wrap every word into a
   // single-character strip that happens to avoid horizontal overflow.
   const terms = await page.getByRole('term').evaluateAll(elements => elements.map(element => element.getBoundingClientRect().width))
   expect(terms.every(width => width >= 140)).toBe(true)
-  await info.attach('enlarged-text.png', { body: await page.screenshot({ fullPage: true }), contentType: 'image/png' })
+  await scan(page, info, 'enlarged-dashboard')
+  // Full-page WebKit captures exceed its 32767 physical-pixel image limit at
+  // this text size/DPR. Keep all layout assertions and capture each section.
+  for (const [name, locator] of [
+    ['search', page.getByRole('textbox', { name: 'Find your city' })],
+    ['weather', page.getByRole('heading', { name: 'Weather in Newark, NJ', exact: true })],
+    ['hours', page.getByRole('heading', { name: 'Next 24 hours', exact: true })],
+    ['days', page.getByRole('heading', { name: 'Seven-day outlook', exact: true })],
+    ['nearby', page.getByRole('heading', { name: 'Nearby cities', exact: true })],
+    ['attractions', page.getByRole('heading', { name: 'Places to explore near Newark, NJ', exact: true })],
+    ['place-card', page.getByRole('heading', { name: 'Fixture Museum', exact: true })],
+  ] as const) {
+    await locator.evaluate(element => element.scrollIntoView({ block: 'start', behavior: 'instant' }))
+    await info.attach(`enlarged-${name}.png`, { body: await page.screenshot(), contentType: 'image/png' })
+  }
 })
 
 test('ZIP entry preserves leading zeros and identifies representative-point distances', async ({ page }, info) => {
