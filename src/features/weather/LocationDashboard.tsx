@@ -17,8 +17,8 @@ export function LocationDashboard({ selection, onSelect }: { selection: Location
     setUnits(value)
     try { localStorage.setItem('cwe.units', value) } catch { /* Session preference still works. */ }
   }
-  return <><div className={styles.dashboard}><WeatherView selection={selection} units={units} onUnitsChange={changeUnits} weather={weather} />
-    <NearbyPanel key={selection.descriptor} selection={selection} units={units} onSelect={onSelect} /></div>
-    <AttractionsPanel key={selection.descriptor} selection={selection} units={units} forecast={weather.data}
-      forecastFailed={weather.isError} forecastStale={weather.isStale} forecastLoading={weather.isPending} /></>
+  return <div className={styles.dashboard}><div className={styles.weather}><WeatherView selection={selection} units={units} onUnitsChange={changeUnits} weather={weather} /></div>
+    <div className={styles.attractions}><AttractionsPanel key={selection.descriptor} selection={selection} units={units} forecast={weather.data}
+      forecastFailed={weather.isError} forecastStale={weather.isStale} forecastLoading={weather.isPending} /></div>
+    <div className={styles.nearby}><NearbyPanel key={selection.descriptor} selection={selection} units={units} onSelect={onSelect} /></div></div>
 }

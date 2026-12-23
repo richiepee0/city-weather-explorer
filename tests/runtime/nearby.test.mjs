@@ -66,7 +66,7 @@ test('nearby discovery uses real RPC, the existing durable allowance and control
       assert.ok(result.cities[0].distanceMeters > 1000 && result.cities[0].distanceMeters < 3000)
       assert.equal(result.meta.coverageLimited, true); assert.equal(response.headers.get('Cache-Control'), 'no-store')
       assert.equal(calls.length, 4)
-      for (let i = 1; i < started.length; i++) assert.ok(started[i] - started[i - 1] >= 900,
+      for (let i = 1; i < started.length; i++) assert.ok(started[i] - started[i - 1] >= 1000,
         `Worker dispatch gaps: ${JSON.stringify(started.slice(1).map((time, index) => time - started[index]))}`)
       const invalid = await post('nearby-cities', { descriptor: 'invalid' })
       assert.equal(invalid.status, 400); assert.equal(calls.length, 4)

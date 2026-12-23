@@ -1,0 +1,60 @@
+import { describe, expect, it, vi } from 'vitest'
+import { AttractionPhotos } from '../../worker/providers/attraction-photos'
+import { attractionPhotoSchema } from '../../shared/contracts/attractions'
+import { attractionFixture } from './attractions-fixtures'
+
+const photo = { url: 'https://upload.wikimedia.org/wikipedia/commons/thumb/a/ab/Fixture.jpg/640px-Fixture.jpg',
+  pageUrl: 'https://commons.wikimedia.org/wiki/File:Fixture.jpg', author: 'Fixture Author & Co', license: 'CC BY-SA 4.0', licenseUrl: 'https://creativecommons.org/licenses/by-sa/4.0/' }
+function fileResponse(overrides = {}) {
+  return { query: { pages: [{ title: 'File:Fixture.jpg', imageinfo: [{ thumburl: photo.url, descriptionurl: photo.pageUrl, mime: 'image/jpeg',
+    extmetadata: { Artist: { value: '<a href="https://example.org">Fixture Author &amp; Co</a>' }, LicenseShortName: { value: photo.license }, LicenseUrl: { value: photo.licenseUrl } }, ...overrides }] }] } }
+}
+describe('bounded exact-venue photo enrichment', () => {
+  it('accepts the same recognized licence URL with or without its conventional trailing slash', async () => {
+    const data = fileResponse(); data.query.pages[0].imageinfo[0].extmetadata.LicenseUrl.value = 'http://creativecommons.org/licenses/by-sa/4.0'
+    const fetcher = vi.fn<typeof fetch>(async () => Response.json(data))
+    expect((await new AttractionPhotos(fetcher).enrich([attractionFixture('a', { commonsFile: 'File:Fixture.jpg' })]))[0].photo).toEqual(photo)
+  })
+  it('keeps usable photos when another entity has a no-value image claim or malformed file metadata', async () => {
+    const fetcher = vi.fn<typeof fetch>(async input => new URL(String(input)).hostname === 'www.wikidata.org'
+      ? Response.json({ entities: { Q1: { claims: { P18: [{ mainsnak: { datavalue: { value: 'Fixture.jpg', type: 'string' } } }] } }, Q2: { claims: { P18: [{ mainsnak: { snaktype: 'novalue' } }] } } } })
+      : Response.json({ query: { pages: [...fileResponse().query.pages, { title: 42, imageinfo: 'invalid' }] } }))
+    const result = await new AttractionPhotos(fetcher).enrich([attractionFixture('a', { wikidata: 'Q1' }), attractionFixture('b', { wikidata: 'Q2' })])
+    expect(result[0].photo).toEqual(photo); expect(result[1].photo).toBeUndefined()
+  })
+  it('resolves a source entity image, validates licence/credit, caches metadata and never sends viewer coordinates', async () => {
+    const fetcher = vi.fn<typeof fetch>(async input => new URL(String(input)).hostname === 'www.wikidata.org'
+      ? Response.json({ entities: { Q1: { claims: { P18: [{ rank: 'normal', mainsnak: { datavalue: { value: 'Fixture.jpg', type: 'string' } } }] } } } })
+      : Response.json(fileResponse()))
+    const service = new AttractionPhotos(fetcher), place = attractionFixture('a', { wikidata: 'Q1' })
+    expect((await service.enrich([place]))[0].photo).toEqual(photo)
+    expect((await service.enrich([place]))[0].photo).toEqual(photo); expect(fetcher).toHaveBeenCalledTimes(2)
+    for (const [input, init] of fetcher.mock.calls) {
+      const url = new URL(String(input)); expect(url.pathname).toBe('/w/api.php')
+      expect(url.href).not.toMatch(/40\.74|-74\.17|descriptor|apiKey/); expect(init?.redirect).toBe('manual')
+    }
+    expect(place.photo).toBeUndefined()
+  })
+  it('uses an explicit Commons file without entity lookup and leaves unreferenced venues intact', async () => {
+    const fetcher = vi.fn<typeof fetch>(async () => Response.json(fileResponse())), service = new AttractionPhotos(fetcher)
+    const result = await service.enrich([attractionFixture('a', { commonsFile: 'File:Fixture.jpg' }), attractionFixture('b')])
+    expect(result[0].photo).toEqual(photo); expect(result[1].photo).toBeUndefined(); expect(fetcher).toHaveBeenCalledTimes(1)
+  })
+  it.each([
+    { thumburl: 'https://evil.example/image.jpg' }, { mime: 'image/svg+xml' },
+    { extmetadata: { Artist: { value: 'Unknown' }, LicenseShortName: { value: 'All rights reserved' }, LicenseUrl: { value: 'https://example.org' } } },
+    { extmetadata: { Artist: { value: 'Fixture' }, LicenseShortName: { value: photo.license }, LicenseUrl: { value: photo.licenseUrl }, Restrictions: { value: 'permission required' } } },
+  ])('falls back on unusable or unlicensed imagery without losing venues: %j', async overrides => {
+    const fetcher = vi.fn<typeof fetch>(async () => Response.json(fileResponse(overrides))), place = attractionFixture('a', { commonsFile: 'File:Fixture.jpg' })
+    expect(await new AttractionPhotos(fetcher).enrich([place])).toEqual([place])
+  })
+  it('honours photo-provider cooldown, does not retry and skips expired work or arbitrary source URLs', async () => {
+    let now = 1000
+    const fetcher = vi.fn<typeof fetch>(async () => new Response(null, { status: 429, headers: { 'Retry-After': '60' } }))
+    const service = new AttractionPhotos(fetcher, () => now), place = attractionFixture('a', { commonsFile: 'File:Fixture.jpg' })
+    expect(await service.enrich([place])).toEqual([place]); await service.enrich([place]); expect(fetcher).toHaveBeenCalledTimes(1)
+    now += 61000; await service.enrich([place]); expect(fetcher).toHaveBeenCalledTimes(2)
+    await service.enrich([place], now); expect(fetcher).toHaveBeenCalledTimes(2)
+    expect(attractionPhotoSchema.safeParse({ ...photo, url: 'javascript:alert(1)' }).success).toBe(false)
+  })
+})

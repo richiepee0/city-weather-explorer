@@ -8,7 +8,7 @@ import styles from './App.module.css'
 const features = [
   { number: '01', id: 'weather', title: 'Know the weather', description: 'Current conditions and forecasts for the places that matter to you.' },
   { number: '02', id: 'nearby', title: 'Look a little further', description: 'Compare nearby cities and find another destination for your day.' },
-  { number: '03', id: 'explore', title: 'Make a plan', description: 'Discover museums, parks, and landmarks with the forecast in mind.' },
+  { number: '03', id: 'explore', title: 'Make a plan', description: 'Discover museums, parks, landmarks, and zoos with the forecast in mind.' },
 ]
 
 export default function App() {
@@ -147,9 +147,9 @@ export default function App() {
 
       <main id="main" tabIndex={-1}>
         <section className={`${styles.hero} ${selected ? styles.heroSelected : ''}`} aria-labelledby="hero-title">
-          <p className={styles.eyebrow}>A little weather. A little wonder.</p>
+          <p className={styles.eyebrow}>Less searching. More getting out.</p>
           <h1 id="hero-title">Your city.{' '}<br /><span>Your day.</span></h1>
-          <p className={styles.intro}>From checking the forecast to finding your next favorite place. A new way to explore is taking shape.</p>
+          <p className={styles.intro}>Find nearby places that fit the weather, see why they suit your day, and choose where to go.</p>
           <form className={styles.searchForm} onSubmit={submit} aria-label="Find a US city or ZIP code">
             <label htmlFor="location-query">Find your city</label>
             <div className={styles.searchRow}>
@@ -186,6 +186,7 @@ export default function App() {
                 {resolving === option.reference ? ' — Selecting…' : ' →'}</button></li>)}</ul></div>}
             {selected?.location.kind === 'device' && <p className={styles.searchHint}>Using your device location, which may be approximate. Search by city or ZIP code to choose another place.</p>}
           </div>
+          {selected && <nav className={styles.planLinks} aria-label="Plan your visit"><a href="#attractions-title">Things to do</a><a href="#nearby-title">Nearby cities</a><a href="#weather-title">Weather</a></nav>}
           <div className={styles.orbit} aria-hidden="true"><span /></div>
         </section>
         {selected && <LocationDashboard key={selected.descriptor} selection={selected} onSelect={value => {
@@ -195,7 +196,7 @@ export default function App() {
 
         {!selected && <section className={styles.features} aria-labelledby="features-title">
           <div className={styles.sectionHeading}>
-            <h2 id="features-title">What’s coming</h2>
+            <h2 id="features-title">Plan a day worth going out for</h2>
             <p>Weather and local discovery, together.</p>
           </div>
           <div className={styles.grid}>

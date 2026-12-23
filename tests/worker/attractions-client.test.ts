@@ -6,6 +6,13 @@ import { resolvedFixture } from './weather-fixtures'
 
 afterEach(() => vi.unstubAllGlobals())
 describe('attraction client and destination links', () => {
+  it('reconciles legacy duplicate venue records before category counts or rendering', async () => {
+    const data = attractionsFixture(); data.places = [attractionFixture('node'), attractionFixture('boundary', { name: 'THE FIXTURE MUSEUM', categories: ['landmarks'], sourceCategories: ['tourism.attraction'] })]
+    vi.stubGlobal('fetch', vi.fn().mockResolvedValue(Response.json(data)))
+    const result = await loadAttractions(resolvedFixture(), new AbortController().signal)
+    expect(result.attractions.places).toHaveLength(1)
+    expect(result.attractions.places[0].categories).toEqual(['museums', 'landmarks'])
+  })
   it('renews an expired origin once and then uses the refreshed descriptor', async () => {
     const next = { ...resolvedFixture(), descriptor: 'renewed-origin' }
     const fetcher = vi.fn().mockResolvedValueOnce(Response.json({ error: { code: 'LOCATION_EXPIRED', message: 'Expired.' } }, { status: 410 }))

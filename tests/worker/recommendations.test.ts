@@ -10,6 +10,9 @@ function outlook(change: (data: ReturnType<typeof recommendationWeather>) => voi
   return recommendationForecast(weather, { now: weatherNow, timeZone: weather.timeZone })
 }
 describe('forecast-based attraction preference', () => {
+  it.each([[9.99, 'outdoor'], [10, 'indoor'], [15, 'indoor']] as const)('accounts for forecast wind at the comfort boundary %s', (windMs, preference) => {
+    expect(outlook(data => { data.hourly.forEach(hour => { hour.windMs = windMs }) })).toMatchObject({ status: 'available', preference })
+  })
   it.each([[49.99, 'outdoor'], [50, 'indoor'], [100, 'indoor']] as const)('uses the peak precipitation threshold %s', (chance, preference) => {
     const result = outlook(data => { data.hourly.find(hour => hour.time === weatherNow / 1000 + 3600)!.precipitationChance = chance })
     expect(result).toMatchObject({ status: 'available', preference })
@@ -45,6 +48,7 @@ describe('forecast-based attraction preference', () => {
       (data: ReturnType<typeof recommendationWeather>) => { delete data.hourly.find(hour => hour.time === weatherNow / 1000)!.feelsLikeC },
       (data: ReturnType<typeof recommendationWeather>) => { data.hourly.find(hour => hour.time === weatherNow / 1000)!.precipitationChance = null },
       (data: ReturnType<typeof recommendationWeather>) => { data.hourly.find(hour => hour.time === weatherNow / 1000)!.code = 999 },
+      (data: ReturnType<typeof recommendationWeather>) => { data.hourly.find(hour => hour.time === weatherNow / 1000)!.windMs = null },
     ]) expect(outlook(change)).toMatchObject({ status: 'unavailable', reason: 'incomplete' })
   })
   it('disables preferences for failed, stale, future-clock, unavailable or wrong-zone data', () => {
@@ -77,6 +81,11 @@ describe('forecast-based attraction preference', () => {
 })
 
 describe('conservative venue settings and stable ordering', () => {
+  it('keeps a museum/landmark overlay classifiable, treats a zoo as usually outdoor, and explains the same forecast facts per venue', () => {
+    expect(attractionSetting(attractionFixture('museum', { categories: ['museums', 'landmarks'] }))).toBe('indoor')
+    expect(attractionSetting(attractionFixture('zoo', { name: 'Fixture Zoo', categories: ['zoos'], sourceCategories: ['entertainment.zoo'] }))).toBe('outdoor')
+    expect(attractionSetting(attractionFixture('mixed', { categories: ['zoos', 'museums'], sourceCategories: ['entertainment.zoo', 'entertainment.museum'] }))).toBe('unknown')
+  })
   it('maps only ordinary source-category museums and parks to possible settings', () => {
     expect(attractionSetting(attractionFixture())).toBe('indoor')
     expect(attractionSetting(attractionFixture('park', { name: 'Fixture Park', categories: ['parks'], sourceCategories: ['leisure.park'] }))).toBe('outdoor')
@@ -86,7 +95,7 @@ describe('conservative venue settings and stable ordering', () => {
     expect(attractionSetting(attractionFixture('uncertain', { name }))).toBe('unknown')
   })
   it('leaves mixed category and contradictory source metadata unclassified', () => {
-    for (const data of [attractionFixture('mixed', { categories: ['museums', 'landmarks'] }), attractionFixture('mixed', { sourceCategories: ['entertainment.museum', 'leisure.park'] }),
+    for (const data of [attractionFixture('mixed', { sourceCategories: ['entertainment.museum', 'leisure.park'] }),
       attractionFixture('mixed', { sourceCategories: ['entertainment.museum', 'entertainment.planetarium'] }), attractionFixture('mixed', { categories: ['parks'], sourceCategories: ['leisure.park', 'entertainment.culture.gallery'] })]) {
       expect(attractionSetting(data)).toBe('unknown')
     }

@@ -63,3 +63,6 @@ Tracked in [SCRUM-12](https://richiepee0.atlassian.net/jira/browse/SCRUM-12).
 - Refresh stale weather every fifteen minutes while visible, deduplicate return/focus/reconnect events, renew expired origins once and respect request cooldowns.
 - Display provider/licence attribution and keep location-bearing data out of URLs, logs and persistent browser storage.
 - Pass contract, runtime, interface and Chromium checks; record deployed live acceptance separately.
+
+
+SCRUM-18 keeps the seven-day outlook collapsed initially. Its keyboard-operable button exposes expanded state and controls the daily content, which remains unavailable to focus and screen readers while hidden. Toggling requires no fetch and resets for a new selected location. Hourly weather stays available. Quick links reach activities and nearby cities; on mobile the activities section follows weather before the nearby-city comparison.

@@ -100,25 +100,30 @@ export class BudgetedGeoapify implements BudgetService {
     this.inFlight = true
     let reserved = false
     try {
-      await this.reserve()
-      reserved = true
-      return { ok: true, result: await call() }
-    } catch (error) {
-      // Provider throttling pauses all clients. Failed calls keep their reservation;
-      // an error or timeout does not prove that a provider credit was not consumed.
-      if (reserved && error instanceof ApiFault && error.status === 429) {
+      let reply: BudgetReply<T>
+      try {
+        await this.reserve()
+        reserved = true
+        reply = { ok: true, result: await call() }
+      } catch (error) {
+        reply = error instanceof ApiFault ? { ok: false, status: error.status, code: error.code,
+          message: error.message, ...(error.retryAfterSeconds === undefined ? {} : { retryAfterSeconds: error.retryAfterSeconds }) } : this.failure()
+      }
+      if (reserved) {
         try {
           await this.storage.transaction(async txn => {
             const state = await txn.get<BudgetState>(stateKey)
             if (!state) throw new Error('Missing reserved budget')
+            // Reservation/storage latency can move the actual dispatch later.
+            // Anchor the next slot after settlement, while retaining the charged
+            // reservation and any longer provider cooldown across restarts.
+            const pause = !reply.ok && reply.status === 429 ? Math.max(GEOAPIFY_REQUEST_INTERVAL_MS, (reply.retryAfterSeconds ?? 60) * 1000) : GEOAPIFY_REQUEST_INTERVAL_MS
             await txn.put(stateKey, { ...state, nextAllowedAt: Math.max(state.nextAllowedAt,
-              this.now() + (error.retryAfterSeconds ?? 60) * 1000) })
+              this.now() + pause) })
           })
         } catch { return this.failure() }
       }
-      if (error instanceof ApiFault) return { ok: false, status: error.status, code: error.code,
-        message: error.message, ...(error.retryAfterSeconds === undefined ? {} : { retryAfterSeconds: error.retryAfterSeconds }) }
-      return this.failure()
+      return reply
     } finally { this.inFlight = false }
   }
   private failure(): Extract<BudgetReply, { ok: false }> {

@@ -8,6 +8,7 @@ import { OpenMeteo } from './providers/open-meteo'
 import { NearbyDiscovery, type NearbyReply } from './providers/nearby'
 import { discoverCandidates } from './providers/geoapify-places'
 import { AttractionsDiscovery, type AttractionsReply } from './providers/attractions'
+import { AttractionPhotos } from './providers/attraction-photos'
 import { loadAttractionCategory } from './providers/attraction-places'
 
 type BudgetEnv = { GEOAPIFY_API_KEY?: string; UPSTREAM_LOOKUPS_ENABLED?: string; WEATHER_LOOKUPS_ENABLED?: string; NEARBY_LOOKUPS_ENABLED?: string; ATTRACTIONS_LOOKUPS_ENABLED?: string }
@@ -16,6 +17,7 @@ export class GeoapifyBudget extends DurableObject<BudgetEnv> {
   private readonly weatherProvider: BudgetedWeather
   private readonly nearbyProvider: NearbyDiscovery
   private readonly attractionsProvider: AttractionsDiscovery
+  private readonly photos = new AttractionPhotos()
   constructor(ctx: DurableObjectState, env: BudgetEnv) {
     super(ctx, env)
     this.provider = new BudgetedGeoapify(ctx.storage, new Geoapify(env.GEOAPIFY_API_KEY ?? ''))
@@ -67,6 +69,9 @@ export class GeoapifyBudget extends DurableObject<BudgetEnv> {
     if (this.env.ATTRACTIONS_LOOKUPS_ENABLED !== 'true') return { ok: false, status: 503, code: 'SERVICE_UNAVAILABLE', message: 'Attraction discovery is not enabled yet.' }
     const parsed = coordinatesSchema.safeParse(input)
     if (!parsed.success) return { ok: false, status: 400, code: 'INVALID_INPUT', message: 'Select a valid location.' }
-    return this.attractionsProvider.discover(parsed.data)
+    const deadline = Date.now() + 15000
+    const reply = await this.attractionsProvider.discover(parsed.data)
+    if (reply.ok) reply.result.places = await this.photos.enrich(reply.result.places, deadline)
+    return reply
   }
 }
