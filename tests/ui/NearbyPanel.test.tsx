@@ -71,7 +71,7 @@ describe('nearby city comparisons', () => {
     await userEvent.click(screen.getByRole('button', { name: 'Refresh cities' }))
     await vi.waitFor(() => expect(screen.getByRole('button', { name: 'Refresh cities' })).not.toBeDisabled())
     expect(descriptors).toEqual(['first-card-origin'])
-    await userEvent.click(screen.getByRole('button', { name: 'Refresh card' }))
+    await userEvent.click(screen.getByRole('button', { name: 'Refresh card for Harrison, NJ' }))
     await vi.waitFor(() => expect(descriptors).toEqual(['first-card-origin', 'fresh-card-origin']), { timeout: 5000 })
   })
   it('cancels old discovery and never displays its late result under a new origin', async () => {

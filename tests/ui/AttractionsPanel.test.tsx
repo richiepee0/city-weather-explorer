@@ -30,7 +30,7 @@ describe('named attraction browsing', () => {
     expect(screen.getByRole('heading', { name: 'Fixture Memorial' })).toBeInTheDocument()
     expect(screen.getByText('1.0 mi straight-line')).toBeInTheDocument()
     expect(screen.getByText('Address unavailable.')).toBeInTheDocument()
-    const map = screen.getByRole('link', { name: 'View Fixture Museum on Google Maps' })
+    const map = screen.getByRole('link', { name: 'View map for Fixture Museum on Google Maps' })
     expect(new URL(map.getAttribute('href')!).searchParams.get('query')).toBe('40.74,-74.17')
     expect(map).toHaveAttribute('rel', 'noopener noreferrer')
     await userEvent.click(screen.getByRole('button', { name: /^Parks/ }))

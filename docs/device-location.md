@@ -52,4 +52,4 @@ Official references: [W3C Geolocation API, consent, one-shot requests and timeou
 
 ## Validation status
 
-Implementation and controlled checks are prepared for review. CI browser tests emulate fixed sample positions and permission decisions; they do not access the owner's real location or establish mobile/OS permission behavior. This story requires review, merge, deployment and owner live-device acceptance before Done. Production release and the separate Liberty State Park source-record follow-up remain outside SCRUM-16.
+SCRUM-16 was merged in PR #13 and deployed. The owner confirmed Use my location worked after browser/device permission and timeout troubleshooting; acceptance is recorded on the PR. No timeout/configuration change was made to obtain that result. CI browser tests emulate fixed sample positions and permission decisions and do not access the owner's real location. Broader mobile/OS and assistive-technology checks remain in SCRUM-17. Production release and the separate Liberty State Park source-record follow-up remain outside SCRUM-16.

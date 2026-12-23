@@ -62,11 +62,13 @@ export function WeatherView({ selection, units: sharedUnits, onUnitsChange, weat
       <section className={styles.forecast} aria-labelledby="hourly-title"><h3 id="hourly-title">Next 24 hours</h3>
         {!forecast?.hourly.length ? <p>Hourly forecast unavailable.</p> : <>
           {forecast.hourly.length < 24 && <p>Hourly coverage is limited.</p>}
+          <p id="hourly-navigation-help" className={styles.summaryNote}>Scroll for more hours. With a keyboard, focus the forecast and use the left and right arrow keys.</p>
+          <div className={styles.hourlyScroller} role="group" aria-label="Hourly forecast" aria-describedby="hourly-navigation-help" tabIndex={0}>
           <ul className={styles.hours}>{forecast.hourly.map(hour => <li key={hour.time}>
             <time dateTime={new Date(hour.time * 1000).toISOString()}>{hourClock.format(hour.time * 1000)}</time>
             <strong>{temperatureLabel(hour.temperatureC, units)}</strong><span>{conditionName(hour.code)}</span>
             <span>{hour.precipitationChance === null ? 'Chance unavailable' : `${Math.round(hour.precipitationChance)}% precipitation`}</span>
-          </li>)}</ul>
+          </li>)}</ul></div>
         </>}
       </section>
       <section className={styles.forecast} aria-labelledby="daily-title"><h3 id="daily-title">Seven-day outlook</h3>

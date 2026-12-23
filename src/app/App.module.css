@@ -1,8 +1,8 @@
-.page { max-width: 1180px; margin: 0 auto; padding: 0 clamp(1.25rem, 5vw, 4rem); }
-.header { min-height: 108px; display: flex; align-items: center; justify-content: space-between; gap: 1rem; border-bottom: 1px solid var(--color-border); }
-.brand { display: flex; align-items: center; gap: 0.8rem; color: var(--color-text); text-decoration: none; font-size: 0.875rem; line-height: 1.25; }
+.page { max-width: 1180px; margin: 0 auto; padding: 0 clamp(.5rem, 5vw, 4rem); }
+.header { flex-wrap: wrap; padding-block: 1rem; min-height: 108px; display: flex; align-items: center; justify-content: space-between; gap: 1rem; border-bottom: 1px solid var(--color-border); }
+.brand { min-width: 0; max-width: 100%; display: flex; align-items: center; gap: 0.8rem; color: var(--color-text); text-decoration: none; font-size: 0.875rem; line-height: 1.25; }
 .brand strong { font-size: 1.15rem; font-weight: 650; }
-.brandMark { display: grid; place-items: center; width: 44px; height: 44px; border: 1px solid var(--color-text); border-radius: 50%; font-size: 1.5rem; }
+.brandMark { flex-shrink: 0; display: grid; place-items: center; width: 44px; height: 44px; border: 1px solid var(--color-text); border-radius: 50%; font-size: 1.5rem; }
 .badge { font-size: 0.75rem; letter-spacing: 0.08em; text-transform: uppercase; padding: 0.4rem 0.7rem; border: 1px solid var(--color-border); border-radius: 2rem; }
 .hero { position: relative; padding: clamp(3rem, 7vw, 6rem) 0; }
 .eyebrow { margin: 0 0 1.8rem; color: var(--color-accent); font-size: 0.75rem; font-weight: 700; letter-spacing: 0.12em; text-transform: uppercase; }
@@ -26,18 +26,19 @@
 .skipLink { position: absolute; top: -100px; z-index: 10; background: var(--color-text); color: white; padding: 1rem; border-radius: 0.5rem; }
 .skipLink:focus { top: 10px; }
 @media (max-width: 900px) { .orbit { width: 230px; height: 230px; top: 100px; opacity: 0.7; } .orbit span { width: 120px; height: 120px; } }
-@media (max-width: 700px) { .header { min-height: 88px; } .orbit { display: none; } .grid { grid-template-columns: 1fr; } .number { margin-bottom: 1rem; } .hero { padding-bottom: 3.5rem; } }
+@media (max-width: 700px) { .header { flex-wrap: wrap; padding-block: 1rem; min-height: 88px; } .orbit { display: none; } .grid { grid-template-columns: 1fr; } .number { margin-bottom: 1rem; } .hero { padding-bottom: 3.5rem; } }
 
-.searchForm { position: relative; z-index: 2; max-width: 550px; padding: 1.25rem; background: var(--color-surface); border: 1px solid var(--color-border); border-radius: 0.85rem; }
+.searchForm { position: relative; z-index: 2; max-width: 550px; padding: clamp(.5rem, 3vw, 1.25rem); background: var(--color-surface); border: 1px solid var(--color-border); border-radius: 0.85rem; }
 .searchForm label { display: block; font-size: 0.95rem; font-weight: 650; margin-bottom: 0.65rem; }
 .searchRow { display: flex; gap: 0.6rem; }
-.searchRow input { flex: 1; min-width: 0; padding: 0.85rem; font: inherit; border: 1px solid var(--color-border); border-radius: 0.45rem; background: white; color: var(--color-text); }
+.searchRow input { flex: 1; min-width: 0; padding: 0.85rem; font: inherit; border: 1px solid var(--color-control-border); border-radius: 0.45rem; background: white; color: var(--color-text); }
+.searchRow input::placeholder { color: var(--color-muted); opacity: 1; }
 .searchRow input:focus-visible { outline: 3px solid var(--color-accent); outline-offset: 2px; }
 .searchRow button { border: 0; border-radius: 0.45rem; padding: 0.85rem 1.1rem; background: var(--color-text); color: white; font: inherit; font-weight: 600; }
 .searchRow button:disabled { opacity: 0.65; }
 .searchHint { margin: 0.7rem 0 0; color: var(--color-muted); font-size: 0.8rem; }
 .deviceControls { display: flex; flex-wrap: wrap; gap: .6rem; margin-top: 1rem; }
-.deviceControls button { padding: .75rem .85rem; border: 1px solid var(--color-border); border-radius: .45rem; background: white; color: var(--color-text); font: inherit; font-size: .85rem; cursor: pointer; }
+.deviceControls button { padding: .75rem .85rem; border: 1px solid var(--color-control-border); border-radius: .45rem; background: white; color: var(--color-text); font: inherit; font-size: .85rem; cursor: pointer; }
 .deviceControls button:disabled { opacity: .65; cursor: default; }
 .deviceControls button:focus-visible, .searchRow button:focus-visible { outline: 3px solid var(--color-accent); outline-offset: 3px; }
 .searchFeedback { position: relative; z-index: 2; max-width: 550px; }
@@ -55,3 +56,5 @@
 .heroSelected .searchForm { margin-top: 1.5rem; }
 .selectedLabel { font-size: .85rem; margin: 1rem 0 0; }
 
+
+@media (max-width: 420px) { .hero h1 { font-size: 2rem; } }

@@ -63,7 +63,7 @@ export function AttractionsPanel({ selection, units, forecast, forecastFailed, f
         <h3>{place.name}</h3><p>{distanceLabel(place.distanceMeters, units)} straight-line</p>
         <p className={styles.address}>{place.address ?? 'Address unavailable.'}</p>
         <div className={styles.links}>
-          <a href={links.map} target="_blank" rel="noopener noreferrer" aria-label={`View ${place.name} on Google Maps`}>View map</a>
+          <a href={links.map} target="_blank" rel="noopener noreferrer" aria-label={`View map for ${place.name} on Google Maps`}>View map</a>
           <a href={links.directions} target="_blank" rel="noopener noreferrer" aria-label={`Get directions to ${place.name} on Google Maps`}>Directions</a>
           {place.website && <a href={place.website} target="_blank" rel="noopener noreferrer" aria-label={`Visit the website listed for ${place.name}`}>Website</a>}
         </div></li>
