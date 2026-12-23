@@ -1,4 +1,4 @@
-import { ATTRACTION_RADIUS_METERS, type Attraction, type attractionPhotoResponseSchema } from '../../shared/contracts/attractions'
+import { ATTRACTION_RADIUS_METERS, enabledAttractionCategories, type Attraction, type attractionPhotoResponseSchema } from '../../shared/contracts/attractions'
 import type { z } from 'zod'
 import { distanceMeters } from '../../shared/distance'
 import { ApiFault } from '../http'
@@ -27,7 +27,8 @@ export class VenuePhotos {
   async lookup(origin: { lat: number; lon: number }, placeId: string): Promise<BudgetReply<Result>> {
     try {
       const entry = this.known.get(placeId)
-      if (!entry || entry.until <= this.now() || distanceMeters(origin, entry.place.coordinates) > ATTRACTION_RADIUS_METERS) {
+      if (!entry || entry.until <= this.now() || !entry.place.categories.some(category => enabledAttractionCategories.some(enabled => enabled === category))
+        || distanceMeters(origin, entry.place.coordinates) > ATTRACTION_RADIUS_METERS) {
         throw new ApiFault(400, 'INVALID_INPUT', 'Refresh places before requesting this venue photo.')
       }
       const identity = JSON.stringify([placeId, venueName(entry.place.name), entry.place.state,

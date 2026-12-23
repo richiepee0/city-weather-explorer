@@ -3,6 +3,9 @@ import { coordinatesSchema, locationMetaSchema, referenceSchema, stateCodeSchema
 
 export const ATTRACTION_RADIUS_METERS = 24140.16
 export const attractionCategories = ['museums', 'parks', 'landmarks', 'zoos', 'restaurants', 'spas', 'nails'] as const
+// Keep legacy data readable while pausing new self-care discovery requests.
+export const enabledAttractionCategories = ['museums', 'parks', 'landmarks', 'zoos', 'restaurants'] as const
+export const enabledAttractionCategorySchema = z.enum(enabledAttractionCategories)
 export const defaultAttractionCategories = ['museums', 'parks', 'landmarks', 'zoos'] as const
 export const attractionCategorySchema = z.enum(attractionCategories)
 export type AttractionCategory = z.infer<typeof attractionCategorySchema>
@@ -68,7 +71,7 @@ export const attractionSchema = z.object({
   website: z.string().max(2048).refine(value => safeWebsite(value) === value).nullable(),
   wikidata: wikidataIdSchema.optional(), wikipedia: wikipediaTitleSchema.optional(), commonsFile: commonsFileSchema.optional(), photo: attractionPhotoSchema.optional(),
 }).strict()
-export const attractionsRequestSchema = z.object({ descriptor: referenceSchema, category: attractionCategorySchema.optional() }).strict()
+export const attractionsRequestSchema = z.object({ descriptor: referenceSchema, category: enabledAttractionCategorySchema.optional() }).strict()
 export const attractionPhotoRequestSchema = z.object({ descriptor: referenceSchema, placeId: text(512) }).strict()
 export const attractionPhotoResponseSchema = z.object({ placeId: text(512), photo: attractionPhotoSchema.nullable() }).strict()
 export const attractionsDataSchema = z.object({

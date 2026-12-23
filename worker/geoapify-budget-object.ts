@@ -10,7 +10,7 @@ import { discoverCandidates } from './providers/geoapify-places'
 import { AttractionsDiscovery, type AttractionsReply } from './providers/attractions'
 import { AttractionPhotos } from './providers/attraction-photos'
 import { loadAttractionCategory } from './providers/attraction-places'
-import { attractionCategorySchema, attractionPhotoRequestSchema, type AttractionCategory } from '../shared/contracts/attractions'
+import { enabledAttractionCategorySchema, attractionPhotoRequestSchema, type AttractionCategory } from '../shared/contracts/attractions'
 import { VenuePhotos } from './providers/venue-photos'
 import { loadAttractionDetails } from './providers/attraction-details'
 
@@ -74,7 +74,7 @@ export class GeoapifyBudget extends DurableObject<BudgetEnv> {
     if (this.env.ATTRACTIONS_LOOKUPS_ENABLED !== 'true') return { ok: false, status: 503, code: 'SERVICE_UNAVAILABLE', message: 'Attraction discovery is not enabled yet.' }
     const parsed = coordinatesSchema.safeParse(input)
     if (!parsed.success) return { ok: false, status: 400, code: 'INVALID_INPUT', message: 'Select a valid location.' }
-    if (category !== undefined && !attractionCategorySchema.safeParse(category).success) return { ok: false, status: 400, code: 'INVALID_INPUT', message: 'Select a valid category.' }
+    if (category !== undefined && !enabledAttractionCategorySchema.safeParse(category).success) return { ok: false, status: 400, code: 'INVALID_INPUT', message: 'Select a valid category.' }
     const deadline = Date.now() + 15000
     const reply = await this.attractionsProvider.discover(parsed.data, category)
     if (reply.ok) {

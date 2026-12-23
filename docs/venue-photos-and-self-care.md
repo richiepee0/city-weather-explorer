@@ -2,25 +2,27 @@
 
 [Jira story](https://richiepee0.atlassian.net/jira/browse/SCRUM-19)
 
+**Current scope:** the owner deferred spas and manicure/pedicure browsing after the live daily request cap was reached. These controls are hidden and both the API and coordinator reject new `spas`/`nails` category requests before provider work. Photo requests for a venue classified only in paused categories are also rejected. Legacy data schemas and adapter mappings remain readable for compatibility and possible later reactivation. This does not change the 100/day cap or repair real-photo coverage.
+
 ## Description
 
-As a visitor choosing what to do nearby, I want real venue photos where a usable source exists, plus restaurants, spas and nail salons, so I can plan a meal, outing or self-care visit that fits my day and the forecast.
+As a visitor choosing what to do nearby, I want real venue photos where a usable source exists, plus restaurants, so I can plan a meal or outing that fits my day and the forecast. Self-care browsing is deferred.
 
 SCRUM-18 accepted photos only when the initial Places response already contained exact media references. Its live Newark check showed illustrations throughout. This story adds the missing exact **Place Details** lookup and an exact English Wikipedia article → Wikidata → Commons path. The presence of pictures on the wider web still does not guarantee an attributable photo through these sources. There is no general image search or scraping of Google/venue websites, and no paid provider or new key is enabled.
 
 ## Consumer behaviour
 
-The initial **Attractions** list remains museums, parks, landmarks and zoos. **Restaurants**, **Spas** and **Manicure & pedicure** each load their own bounded results when selected; returning to a loaded category reuses its in-memory data. This avoids charging three extra discovery calls before a visitor expresses an interest. Counts belong to the displayed list, with no fabricated zero count on unrequested categories. Shared units, six-card pagination, deterministic venue reconciliation and destination links remain.
+The initial **Attractions** list remains museums, parks, landmarks and zoos. **Restaurants** loads its own bounded results when selected; returning to a loaded category reuses its in-memory data. Spas and manicure/pedicure browsing are absent from the active interface. These categories were never automatically loaded on city selection; pausing them avoids their optional searches and photo lookups but does not explain all request use. Photo details and nearby-city verification also consume the shared allowance. Counts belong to the displayed list, with no fabricated zero count on unrequested categories. Shared units, six-card pagination, deterministic venue reconciliation and destination links remain.
 
-| Choice | Fixed provider query | Consumer interpretation |
-| --- | --- | --- |
-| Restaurants | `catering.restaurant` | A possible indoor meal; confirm seating, hours and reservations |
-| Spas | `service.beauty.spa,leisure.spa` | Beauty spas may be indoor alternatives; general baths/saunas have unconfirmed setting |
-| Manicure & pedicure | `service.beauty` with `name=nail` | Nail salons; confirm which services and appointments are offered |
+| Choice | Status | Fixed provider query | Consumer interpretation |
+| --- | --- | --- | --- |
+| Restaurants | Active | `catering.restaurant` | A possible indoor meal; confirm seating, hours and reservations |
+| Spas | Deferred | `service.beauty.spa,leisure.spa` | Retained adapter mapping; no active discovery |
+| Manicure & pedicure | Deferred | `service.beauty` with `name=nail` | Retained adapter mapping; no active discovery |
 
 Nail results must have an explicit nail-service name or raw nail-service tag. A generic hairdresser is excluded. The bounded name query favours English “nail” names and can miss providers identified only by other names, languages or service tags. Finding a salon does not verify that both manicures and pedicures are available. No treatment, price, booking availability or indoor seating is invented.
 
-Weather reasons use the same fresh three-hour forecast. Restaurant meals, ordinary beauty spas and nail visits are **possible** indoor choices, not verified facilities. Conflicting/uncertain categories retain unconfirmed setting. Outdoor-friendly weather does not label a meal or self-care visit as inappropriate. Visitors receive the actual weather values and a reminder to confirm services/facilities.
+Weather reasons use the same fresh three-hour forecast. Restaurant meals are **possible** indoor choices, not verified facilities. Conflicting/uncertain categories retain unconfirmed setting. Outdoor-friendly weather does not label a meal as inappropriate. Visitors receive the actual weather values and a reminder to confirm seating and hours. Classifiers for the deferred self-care categories remain in code for possible later use.
 
 ## Photo flow and limits
 
@@ -32,14 +34,14 @@ The existing Wikimedia host/type/author/license checks and visible credits remai
 
 The public-place registry holds at most 512 records for one hour, with visitor-relative distance reset to zero. The photo cache holds at most 256 results: positive photos for 24 hours and empty results for fifteen minutes. Concurrent requests for one ID coalesce. These caches are memory-only and contain public venue metadata, not visitor origins, descriptors or identity. Existing metadata caches remain bounded. Optional media work lasts at most three seconds, at most six batch calls (two Wikipedia, two Wikidata, two Commons), no retries, and can be skipped during concurrent enrichment. No full images are stored by the Worker.
 
-The shared **100 Geoapify attempts per UTC day** cap, persistent accounting, one-second spacing and provider cooldowns remain unchanged. Default discovery uses up to four calls; selecting a new dining/self-care category uses one. A newly rendered card can add one charged details call if inline/cached photos are absent, including when basic source references did not produce a usable photo, so six fresh cards can add up to six calls. Wikimedia calls use their separate bounded metadata path. Image work is separate from list/weather responses and failures do not remove places. Photo cache/coalescing keys include public venue name, state, point and entity identity so a changed provider record cannot reuse an unrelated cached image.
+The shared **100 Geoapify attempts per UTC day** cap, persistent accounting, one-second spacing and provider cooldowns remain unchanged. Default discovery uses up to four calls; selecting Restaurants uses one. A newly rendered card can add one charged details call if inline/cached photos are absent, including when basic source references did not produce a usable photo, so six fresh cards can add up to six calls. Wikimedia calls use their separate bounded metadata path. Image work is separate from list/weather responses and failures do not remove places. Photo cache/coalescing keys include public venue name, state, point and entity identity so a changed provider record cannot reuse an unrelated cached image.
 
 ## Acceptance criteria
 
-1. Selecting Restaurants, Spas or Manicure & pedicure loads named, validated US venues within fifteen miles, with accurate bounded/empty/failed states. Initial attraction loading does not request those categories.
-2. Exclude generic hairdressers from nail results and explain that service/appointment availability needs confirmation. Do not claim every beauty business provides manicures and pedicures.
+1. Selecting Restaurants loads named, validated US venues within fifteen miles, with accurate bounded/empty/failed states. Initial attraction loading does not request this category.
+2. Keep Spas and Manicure & pedicure controls absent. Reject new paused-category requests before provider work, including photo lookups for venues classified only in paused categories; preserve legacy response compatibility.
 3. Reconcile venues deterministically before counts, sorting and pagination. Reusing a loaded category, local units or sorting makes no category discovery request.
-4. Explain each category's potential weather relationship from the same fresh forecast, including unavailable/uncertain conditions. Keep restaurant seating and spa facilities unverified unless source evidence supports them.
+4. Explain each category's potential weather relationship from the same fresh forecast, including unavailable/uncertain conditions. Keep restaurant seating unverified unless source evidence supports it.
 5. Resolve an exact known venue through Place Details and source-linked Wikipedia/Wikidata/Commons; display a correct image with credits when usable. Wrong-venue details, unsupported sources and invalid rights metadata must not produce a photo.
 6. Render the list before photo work finishes. Serialize/cancel browser requests, coalesce/cache public results, honour the existing daily cap/cooldowns, and retain labelled fallbacks and actions on failure.
 7. Validate the new route's origin, descriptor, request shape, nearby venue membership, no-store and RPC behaviour. Keep location-bearing data out of URLs, logs and persistent storage.
@@ -47,6 +49,6 @@ The shared **100 Geoapify attempts per UTC day** cap, persistent accounting, one
 
 ## Live acceptance gate
 
-Controlled fixtures prove the lookup, matching, licence handling, cache and image UI; their fixture images are not proof of real photo coverage. The change remains incomplete for owner acceptance until live previews display a correctly matched credited real image and actual dining/self-care results. If source coverage still leaves most cards as illustrations, record that finding and evaluate a dedicated place-photo provider with its cost/terms before claiming broad photo coverage.
+Controlled fixtures prove the lookup, matching, licence handling, cache and image UI; their fixture images are not proof of real photo coverage. Live Newark returned 65 attractions and 20 restaurants after PR #16, but the six checked park cards still displayed illustrations and the shared cap then blocked further provider checks. Real-photo acceptance remains open; deferred self-care results are no longer a release gate. If source coverage still leaves most cards as illustrations, record that finding and evaluate a dedicated place-photo provider with its cost/terms before claiming broad photo coverage.
 
 Official references: [Places categories and name filter](https://apidocs.geoapify.com/docs/places), [Place Details and wiki/media fields](https://apidocs.geoapify.com/docs/place-details/), [MediaWiki page properties](https://www.mediawiki.org/wiki/API:Pageprops), [Commons image metadata](https://commons.wikimedia.org/wiki/Commons:Machine-readable_data).

@@ -1,6 +1,8 @@
 # City Weather Explorer
 
-Find somewhere nearby that fits the weather: discover unique attractions, restaurants, spas and nail salons, understand each weather suggestion, and choose a place to visit. A US-focused React and Cloudflare Worker application with city, ZIP and one-time device-location search.
+Find somewhere nearby that fits the weather: discover unique attractions and restaurants, understand each weather suggestion, and choose a place to visit. A US-focused React and Cloudflare Worker application with city, ZIP and one-time device-location search.
+
+Spas and nail salons are paused at the owner's request while the MVP focuses on attractions, dining and real photo coverage. Their controls are hidden, new category requests are rejected, and photo lookups for venues classified only in paused categories are blocked before provider work. The existing daily allowance remains 100 attempts.
 
 SCRUM-19 adds separately loaded dining/self-care categories and exact venue photo enrichment through Place Details and source-linked Wikipedia/Wikidata/Commons. See [description, acceptance criteria, request limits and live photo acceptance](docs/venue-photos-and-self-care.md). Real-photo coverage remains a deployed acceptance gate; photos visible elsewhere online are not automatically available from these sources.
 
