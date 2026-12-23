@@ -89,3 +89,20 @@ it('rechecks photos after refreshing the place list following a coordinator regi
   expect(await screen.findByRole('img', { name: 'Fixture Museum' })).toHaveAttribute('src', photo.url)
   expect(photos).toBe(2)
 })
+it('gives the photo retry button a visible-text-compatible accessible name and recovers without reloading places', async () => {
+  let photos = 0
+  const data = attractionsFixture(); data.places = [attractionFixture()]
+  server.use(http.post('*/api/attractions', () => HttpResponse.json(data)),
+    http.post('*/api/attractions/photo', async ({ request }) => {
+      const { placeId } = await request.json() as { placeId: string }
+      return ++photos === 1 ? HttpResponse.json({ error: { code: 'SERVICE_UNAVAILABLE', message: 'Try later.' } }, { status: 503 })
+        : HttpResponse.json({ placeId, photo })
+    }))
+  const client = createQueryClient(); clients.push(client)
+  render(<QueryClientProvider client={client}><AttractionsPanel selection={resolvedFixture()} units="imperial" /></QueryClientProvider>)
+  const retry = await screen.findByRole('button', { name: 'Try photo again for Fixture Museum' })
+  expect(retry).toHaveTextContent('Try photo again')
+  await userEvent.click(retry)
+  expect(await screen.findByRole('img', { name: 'Fixture Museum' })).toHaveAttribute('src', photo.url)
+  expect(photos).toBe(2)
+})

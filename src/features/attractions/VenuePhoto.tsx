@@ -14,5 +14,5 @@ export function VenuePhoto({ place, selection, retrievedAt }: { place: Attractio
   const refreshPlaces = query.error instanceof WeatherError && query.error.code === 'INVALID_INPUT'
   return <><AttractionPhoto key={photo?.url ?? 'none'} place={photo ? { ...place, photo } : place}
     status={photo ? undefined : refreshPlaces ? 'Refresh places to find this photo' : query.isError ? 'Photo lookup unavailable' : query.isPending ? 'Finding venue photo…' : undefined} />
-    {query.isError && !photo && !refreshPlaces && <button type="button" disabled={query.isFetching} onClick={() => void query.refetch({ cancelRefetch: false })} aria-label={`Retry photo for ${place.name}`}>Try photo again</button>}</>
+    {query.isError && !photo && !refreshPlaces && <button type="button" disabled={query.isFetching} onClick={() => void query.refetch({ cancelRefetch: false })} aria-label={`Try photo again for ${place.name}`}>Try photo again</button>}</>
 }
