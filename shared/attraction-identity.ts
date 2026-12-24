@@ -7,7 +7,7 @@ export const venueName = (value: string) => value.normalize('NFKD').replace(/\p{
   .replace(/&/gu, ' and ').replace(/[^\p{L}\p{N}]+/gu, ' ').trim().replace(/^the /u, '')
 const recordKey = (place: Attraction) => JSON.stringify([place.name, place.state, place.coordinates.lat, place.coordinates.lon,
   place.address, place.website, [...place.categories].sort(compareText), [...place.sourceCategories].sort(compareText),
-  place.wikidata ?? '', place.wikipedia ?? '', place.commonsFile ?? '', place.photo ? [place.photo.url, place.photo.pageUrl, place.photo.author, place.photo.license, place.photo.licenseUrl] : null])
+  place.wikidata ?? ''])
 const order = (a: Attraction, b: Attraction) => a.distanceMeters - b.distanceMeters || compareText(a.id, b.id) || compareText(recordKey(a), recordKey(b))
 function sameVenue(a: Attraction, b: Attraction) {
   if (a.state !== b.state) return false
@@ -25,10 +25,7 @@ function merge(members: Attraction[]): Attraction {
   return { ...first, categories: attractionCategories.filter(category => sorted.some(place => place.categories.includes(category))),
     sourceCategories: [...new Set(sorted.flatMap(place => place.sourceCategories))].sort(compareText),
     address: sorted.find(place => place.address)?.address ?? null, website: sorted.find(place => place.website)?.website ?? null,
-    ...(sorted.find(place => place.wikidata)?.wikidata ? { wikidata: sorted.find(place => place.wikidata)!.wikidata } : {}),
-    ...(sorted.find(place => place.wikipedia)?.wikipedia ? { wikipedia: sorted.find(place => place.wikipedia)!.wikipedia } : {}),
-    ...(sorted.find(place => place.commonsFile)?.commonsFile ? { commonsFile: sorted.find(place => place.commonsFile)!.commonsFile } : {}),
-    ...(sorted.find(place => place.photo)?.photo ? { photo: sorted.find(place => place.photo)!.photo } : {}) }
+    ...(sorted.find(place => place.wikidata)?.wikidata ? { wikidata: sorted.find(place => place.wikidata)!.wikidata } : {}) }
 }
 export function uniqueAttractions(input: readonly Attraction[]) {
   const identities = new Map<string, Attraction[]>(); let conflict = false

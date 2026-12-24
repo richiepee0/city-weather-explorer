@@ -4,10 +4,10 @@ import { attractionFixture, attractionsFixture } from '../worker/attractions-fix
 import { recommendationWeather } from '../worker/recommendations-fixtures'
 import { resolvedFixture } from '../worker/weather-fixtures'
 
-test('phone visitors browse restaurants with resolved credited photos while self-care choices stay paused', async ({ page }, info) => {
+test('phone visitors browse restaurants without photo requests while self-care choices stay paused', async ({ page }, info) => {
   await page.setViewportSize({ width: 390, height: 844 })
-  const selection = resolvedFixture(), calls: string[] = [], photos: string[] = []
-  const imageUrl = 'https://thumb.wikimedia.org/wikipedia/commons/thumb/a/ab/Fixture.jpg/640px-Fixture.jpg'
+  const selection = resolvedFixture(), calls: string[] = [], photoRequests: string[] = []
+  page.on('request', request => { if (/\/api\/attractions\/photo|wikimedia\.org|wikipedia\.org|wikidata\.org/u.test(request.url())) photoRequests.push(request.url()) })
   await page.route('**/api/locations/search', route => route.fulfill({ json: { options: [{ reference: 'fixture-option', origin: selection.location }], meta: selection.meta } }))
   await page.route('**/api/locations/resolve', route => route.fulfill({ json: selection }))
   await page.route('**/api/weather', route => {
@@ -23,12 +23,6 @@ test('phone visitors browse restaurants with resolved credited photos while self
       sourceCategories: [category === 'restaurants' ? 'catering.restaurant' : category === 'spas' ? 'service.beauty.spa' : 'service.beauty'] })]
     return route.fulfill({ json: data })
   })
-  await page.route('**/api/attractions/photo', route => {
-    const { placeId } = route.request().postDataJSON() as { placeId: string }; photos.push(placeId)
-    return route.fulfill({ json: { placeId, photo: { url: imageUrl, pageUrl: 'https://commons.wikimedia.org/wiki/File:Fixture.jpg',
-      author: 'Fixture Author', license: 'CC BY-SA 4.0', licenseUrl: 'https://creativecommons.org/licenses/by-sa/4.0/' } } })
-  })
-  await page.route(imageUrl, route => route.fulfill({ contentType: 'image/png', body: Buffer.from('iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mP8/x8AAwMCAO+ip1sAAAAASUVORK5CYII=', 'base64') }))
   await page.goto('/'); await page.getByRole('textbox', { name: 'Find your city' }).fill('Newark')
   await page.getByRole('button', { name: 'Search', exact: true }).click(); await page.getByRole('button', { name: 'Newark, NJ →', exact: true }).click()
   await expect(page.getByRole('heading', { name: 'Fixture Museum', exact: true })).toBeVisible()
@@ -39,17 +33,17 @@ test('phone visitors browse restaurants with resolved credited photos while self
   for (const [label, category] of [['Restaurants', 'restaurants']]) {
     await region.getByRole('button', { name: new RegExp(`^${label}`) }).click()
     await expect(region.getByRole('heading', { name: `Fixture ${category}`, exact: true })).toBeVisible()
-    const image = region.getByRole('img', { name: `Fixture ${category}`, exact: true })
-    await expect(image).toBeVisible(); await expect.poll(() => image.evaluate(node => (node as HTMLImageElement).naturalWidth)).toBeGreaterThan(0)
     await expect(region.getByText(/Why this fits:/)).toBeVisible()
-    await expect(region.getByRole('link', { name: 'CC BY-SA 4.0', exact: true })).toBeVisible()
   }
   await expect(region.getByText(/Confirm opening hours, reservations/)).toBeVisible()
   await region.getByRole('button', { name: /^Restaurants/ }).click()
   await expect(region.getByRole('heading', { name: 'Fixture restaurants', exact: true })).toBeVisible()
   await page.getByRole('button', { name: '°C', exact: true }).click()
   expect(calls).toEqual(['attractions', 'restaurants'])
-  expect(photos.filter(id => id === 'restaurants')).toHaveLength(1)
+  expect(photoRequests).toEqual([])
+  await expect(region.getByRole('img')).toHaveCount(0)
+  await expect(region.getByText(/illustration|venue photo|Wikimedia/i)).toHaveCount(0)
+  await expect(region.getByRole('link', { name: 'Get directions to Fixture restaurants on Google Maps', exact: true })).toBeVisible()
   expect(await page.evaluate(() => document.documentElement.scrollWidth <= document.documentElement.clientWidth)).toBe(true)
   const audit = await new AxeBuilder({ page }).withTags(['wcag2a', 'wcag2aa', 'wcag21a', 'wcag21aa', 'wcag22aa', 'best-practice']).analyze()
   expect(audit.violations.map(rule => rule.id)).toEqual([])

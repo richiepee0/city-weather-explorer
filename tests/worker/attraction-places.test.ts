@@ -7,12 +7,13 @@ import { attractionFeature } from './attractions-fixtures'
 afterEach(() => { vi.unstubAllGlobals(); vi.useRealTimers() })
 const collection = (features: unknown[]) => ({ type: 'FeatureCollection', features })
 describe('named attraction Places adapter', () => {
-  it('requests the zoo category and keeps only validated exact media references from source metadata', async () => {
+  it('requests the zoo category and retains only the validated entity identity from source metadata', async () => {
     const fetcher = vi.fn().mockResolvedValue(Response.json(collection([attractionFeature({ categories: ['entertainment.zoo'],
       datasource: { raw: { wikidata: 'Q123', image: 'https://commons.wikimedia.org/wiki/File:Fixture.jpg' } } })])))
     const data = await loadAttractionCategory(testApiKey, testOrigin.place.coordinates, 'zoos', 5000, fetcher)
     expect(new URL(fetcher.mock.calls[0][0]).searchParams.get('categories')).toBe('entertainment.zoo')
-    expect(data.places[0]).toMatchObject({ categories: ['zoos'], wikidata: 'Q123', commonsFile: 'File:Fixture.jpg' })
+    expect(data.places[0]).toMatchObject({ categories: ['zoos'], wikidata: 'Q123' })
+    expect(data.places[0]).not.toHaveProperty('photo'); expect(data.places[0]).not.toHaveProperty('commonsFile')
   })
   it('uses a fixed named-result category query within fifteen miles, validates and keeps multi-category metadata', async () => {
     const fetcher = vi.fn().mockResolvedValue(Response.json(collection([

@@ -22,48 +22,7 @@ export function safeWebsite(value: unknown): string | null {
     return url.href
   } catch { return null }
 }
-export const commonsFileSchema = text(240).refine(value => /^File:[^|#<>[\]{}]+\.(?:jpe?g|png|webp)$/iu.test(value))
-export function sourceCommonsFile(value: unknown): string | undefined {
-  const direct = commonsFileSchema.safeParse(value)
-  if (direct.success) return direct.data
-  if (typeof value !== 'string' || value.length > 2048) return undefined
-  try {
-    const url = new URL(value)
-    if (url.protocol !== 'https:' || url.port || url.username || url.password || url.search || url.hash) return undefined
-    let file: string | undefined
-    if (url.hostname === 'commons.wikimedia.org' && url.pathname.startsWith('/wiki/File:')) file = decodeURIComponent(url.pathname.slice('/wiki/'.length))
-    if ((url.hostname === 'upload.wikimedia.org' && url.pathname.startsWith('/wikipedia/commons/'))
-      || (url.hostname === 'thumb.wikimedia.org' && url.pathname.startsWith('/wikipedia/commons/thumb/'))) {
-      const parts = url.pathname.split('/')
-      file = `File:${decodeURIComponent(parts[url.pathname.startsWith('/wikipedia/commons/thumb/') ? parts.length - 2 : parts.length - 1])}`
-    }
-    const parsed = commonsFileSchema.safeParse(file)
-    return parsed.success ? parsed.data : undefined
-  } catch { return undefined }
-}
 export const wikidataIdSchema = z.string().regex(/^Q[1-9]\d{0,11}$/u)
-export const wikipediaTitleSchema = text(240).refine(value => !/[|#<>[\]{}]/u.test(value))
-export function sourceWikipedia(value: unknown): string | undefined {
-  if (typeof value !== 'string') return undefined
-  let title: string | undefined
-  if (value.startsWith('en:')) title = value.slice(3)
-  else try {
-    const url = new URL(value)
-    if (url.protocol === 'https:' && url.hostname === 'en.wikipedia.org' && !url.port && !url.username && !url.password && !url.search && !url.hash && url.pathname.startsWith('/wiki/')) title = decodeURIComponent(url.pathname.slice(6))
-  } catch { return undefined }
-  const parsed = wikipediaTitleSchema.safeParse(title?.replace(/_/gu, ' '))
-  return parsed.success ? parsed.data : undefined
-}
-const fixedUrl = (host: string, prefix: string) => z.string().max(2048).refine(value => {
-  try { const url = new URL(value); return url.protocol === 'https:' && url.hostname === host && !url.port && !url.username && !url.password && url.pathname.startsWith(prefix) && !url.hash && !url.search } catch { return false }
-})
-export const attractionPhotoSchema = z.object({
-  url: z.union([fixedUrl('upload.wikimedia.org', '/wikipedia/commons/'), fixedUrl('thumb.wikimedia.org', '/wikipedia/commons/thumb/')])
-    .refine(value => { try { return /\.(?:jpe?g|png|webp)$/iu.test(new URL(value).pathname) } catch { return false } }),
-  pageUrl: fixedUrl('commons.wikimedia.org', '/wiki/File:'),
-  author: text(300), license: z.enum(['CC BY 4.0', 'CC BY-SA 4.0', 'CC BY 3.0', 'CC BY-SA 3.0', 'CC0', 'Public domain']),
-  licenseUrl: fixedUrl('creativecommons.org', '/'),
-}).strict()
 export const attractionSchema = z.object({
   id: text(512), name: text(200), categories: z.array(attractionCategorySchema).min(1).max(7)
     .refine(value => new Set(value).size === value.length),
@@ -71,18 +30,9 @@ export const attractionSchema = z.object({
   countryCode: z.literal('us'), state: stateCodeSchema, coordinates: coordinatesSchema,
   distanceMeters: z.number().min(0).max(ATTRACTION_RADIUS_METERS), address: text(500).nullable(),
   website: z.string().max(2048).refine(value => safeWebsite(value) === value).nullable(),
-  wikidata: wikidataIdSchema.optional(), wikipedia: wikipediaTitleSchema.optional(), commonsFile: commonsFileSchema.optional(), photo: attractionPhotoSchema.optional(),
+  wikidata: wikidataIdSchema.optional(),
 }).strict()
 export const attractionsRequestSchema = z.object({ descriptor: referenceSchema, category: enabledAttractionCategorySchema.optional() }).strict()
-export const attractionPhotoRequestSchema = z.object({ descriptor: referenceSchema, placeId: text(512) }).strict()
-export const photoDiagnosticSchema = z.object({
-  status: z.enum(['available', 'no_reference', 'no_image', 'metadata_unavailable', 'metadata_rejected']),
-  reason: z.enum(['timeout', 'network', 'http', 'invalid_response', 'busy', 'deadline', 'cooldown']).optional(),
-  stage: z.enum(['wikipedia', 'wikidata', 'commons']).optional(),
-  upstreamStatus: z.number().int().min(100).max(599).optional(),
-}).strict()
-export type PhotoDiagnostic = z.infer<typeof photoDiagnosticSchema>
-export const attractionPhotoResponseSchema = z.object({ placeId: text(512), photo: attractionPhotoSchema.nullable(), diagnostic: photoDiagnosticSchema.optional() }).strict()
 export const attractionsDataSchema = z.object({
   places: z.array(attractionSchema).max(80),
   unavailable: z.array(attractionCategorySchema).max(7).refine(value => new Set(value).size === value.length),

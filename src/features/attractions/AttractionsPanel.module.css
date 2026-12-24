@@ -25,11 +25,5 @@
 .forecastHours { font-weight: 600; }
 .card .setting { font-size: .75rem; font-weight: 600; color: var(--color-text); }
 @media (max-width: 550px) { .grid { grid-template-columns: minmax(0, 1fr); } }
-.photo { margin: 0 0 .8rem; }
-.photo img { display: block; width: 100%; height: auto; aspect-ratio: 16 / 9; object-fit: contain; border-radius: .5rem; background: var(--color-background); }
-.photo figcaption { font-size: .68rem; line-height: 1.5; color: var(--color-muted); margin-top: .4rem; }
-.photo figcaption a { color: inherit; }
-.photoFallback { display: flex; flex-direction: column; align-items: center; justify-content: center; padding: .6rem; gap: .25rem; border-radius: .5rem; background: #edf2e9; color: var(--color-muted); font-size: .7rem; text-align: center; }
-.photoFallback svg { width: min(100%, 160px); height: 80px; fill: none; stroke: var(--color-accent); stroke-width: 2; }
 .card .reason { margin: .5rem 0 .75rem; padding-left: .75rem; border-left: 3px solid var(--color-accent); font-size: .8rem; }
 .consumerLead { font-weight: 700; }

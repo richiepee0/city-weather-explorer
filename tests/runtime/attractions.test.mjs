@@ -8,48 +8,20 @@ import { providerPlace, testApiKey, testSecret } from '../worker/location-fixtur
 
 test('attractions and nearby discovery run together through the existing shared RPC budget', async t => {
   const calls = [], starts = []
-  let failParks = false, throttle = false, includePhoto = false, detailsOnly = false, articleOnly = false, articleQueries = 0
-  const mediaCalls = []
+  let failParks = false, throttle = false
   const application = readFileSync('.cloudflare/output/v1/workers/default/bundle/index.js', 'utf8')
   const persistence = mkdtempSync(join(tmpdir(), 'attractions-budget-'))
   const bindings = { UPSTREAM_LOOKUPS_ENABLED: 'true', NEARBY_LOOKUPS_ENABLED: 'true', ATTRACTIONS_LOOKUPS_ENABLED: 'true', GEOAPIFY_API_KEY: testApiKey, LOCATION_SIGNING_SECRET: testSecret }
   const feature = (id, name, categories) => ({ properties: { place_id: id, name, country_code: 'us', state_code: 'NJ',
-    lat: 40.74, lon: -74.17, categories, ...(includePhoto && categories.includes('entertainment.museum') ? { datasource: { raw: { wikidata: 'Q1' } } } : {}) } })
+    lat: 40.74, lon: -74.17, categories, ...(categories.some(value => ['entertainment.museum', 'catering.restaurant'].includes(value)) ? { datasource: { raw: { wikidata: 'Q1', wikipedia: 'en:Fixture Museum', image: 'https://commons.wikimedia.org/wiki/File:Fixture.jpg' } } } : {}) } })
   const outboundService = request => {
     const url = new URL(request.url)
-    if (url.hostname === 'en.wikipedia.org') {
-      mediaCalls.push(url.hostname); assert.equal(url.searchParams.get('titles'), 'Fixture Museum')
-      if (url.searchParams.get('prop') === 'coordinates|pageimages') {
-        articleQueries++; assert.equal(url.searchParams.get('pilicense'), 'free')
-        return Response.json({ query: { pages: [{ title: 'Fixture Museum', pageimage: 'ArticleFixture.jpg',
-          thumbnail: { source: 'https://thumb.wikimedia.org/wikipedia/commons/thumb/a/ab/ArticleFixture.jpg/640px-ArticleFixture.jpg' },
-          coordinates: [{ lat: 40.74, lon: -74.17, globe: 'earth' }] }] } })
-      }
-      return Response.json({ query: { pages: [{ title: 'Fixture Museum', pageprops: { wikibase_item: 'Q1' } }] } })
-    }
-    if (url.hostname === 'www.wikidata.org') {
-      mediaCalls.push(url.hostname); assert.equal(url.searchParams.get('ids'), 'Q1')
-      return Response.json({ entities: { Q1: { claims: { P18: [{ mainsnak: { datavalue: { value: 'Fixture.jpg', type: 'string' } } }] } } } })
-    }
-    if (url.hostname === 'commons.wikimedia.org') {
-      mediaCalls.push(url.hostname); const title = url.searchParams.get('titles')
-      assert.ok(['File:Fixture.jpg', 'File:ArticleFixture.jpg'].includes(title)); const filename = title.slice(5)
-      return Response.json({ query: { pages: [{ title, imageinfo: [{ thumburl: `https://thumb.wikimedia.org/wikipedia/commons/thumb/a/ab/${filename}/640px-${filename}`,
-        descriptionurl: `https://commons.wikimedia.org/wiki/${title}`, mime: 'image/jpeg', extmetadata: { Artist: { value: '<b>Fixture Author</b>' }, LicenseShortName: { value: 'CC BY-SA 4.0' },
-          LicenseUrl: { value: 'https://creativecommons.org/licenses/by-sa/4.0' } } }] }] } })
-    }
     assert.equal(url.origin, 'https://api.geoapify.com'); assert.equal(url.searchParams.get('apiKey'), testApiKey)
     const category = url.searchParams.get('categories') ?? url.pathname
     calls.push(category)
     const dispatchedAt = Number(request.headers.get('X-Test-Dispatched-At'))
     assert.ok(Number.isFinite(dispatchedAt) && dispatchedAt > 0)
     starts.push(dispatchedAt)
-    if (url.pathname === '/v2/place-details') {
-      assert.equal(url.searchParams.get('id'), articleOnly ? 'article-museum' : 'details-museum'); assert.equal(url.searchParams.get('features'), 'details')
-      const item = feature(articleOnly ? 'article-museum' : 'details-museum', 'Fixture Museum', ['entertainment.museum'])
-      if (!articleOnly) item.properties.wiki_and_media = { wikipedia: 'en:Fixture Museum' }
-      return Response.json({ features: [item] })
-    }
     if (url.pathname === '/v2/places') {
       assert.equal(url.searchParams.get('limit'), '20'); assert.equal(url.searchParams.get('offset'), '0')
       if (category.startsWith('populated_place.')) return Response.json({ type: 'FeatureCollection', features: [feature('point-harrison', 'Harrison', ['populated_place.town'])] })
@@ -57,9 +29,10 @@ test('attractions and nearby discovery run together through the existing shared 
       assert.equal(url.searchParams.get('filter'), 'circle:-74.1724,40.7357,24140.16')
       if (throttle) return new Response(null, { status: 429, headers: { 'Retry-After': '60' } })
       if (category === 'leisure.park' && failParks) return new Response(null, { status: 502 })
+      if (category === 'catering.restaurant') return Response.json({ type: 'FeatureCollection', features: [feature('fixture-restaurant', 'Fixture Restaurant', ['catering.restaurant'])] })
       if (category === 'entertainment.zoo') return Response.json({ type: 'FeatureCollection', features: [] })
       return Response.json({ type: 'FeatureCollection', features: category === 'entertainment.museum'
-        ? [feature(articleOnly ? 'article-museum' : detailsOnly ? 'details-museum' : 'fixture-museum', 'Fixture Museum', ['entertainment.museum'])]
+        ? [feature('fixture-museum', 'Fixture Museum', ['entertainment.museum'])]
         : [feature('fixture-memorial', 'Fixture Memorial', ['leisure.park', 'tourism.sights.memorial'])] })
     }
     assert.ok(['/v1/geocode/search', '/v1/geocode/reverse'].includes(url.pathname))
@@ -116,39 +89,17 @@ test('attractions and nearby discovery run together through the existing shared 
       assert.deepEqual(places.meta.unavailable, ['parks']); assert.equal(places.meta.partial, true)
       assert.ok(places.places.some(place => place.id === 'fixture-museum')); assert.equal(calls.length, 12)
     })
-    await t.test('venue-linked photo metadata crosses real RPC with credits without consuming Geoapify reservations', async () => {
-      includePhoto = true; failParks = false
-      const response = await post('attractions', { descriptor }); assert.equal(response.status, 200)
-      const places = await response.json(), museum = places.places.find(place => place.id === 'fixture-museum')
-      assert.equal(museum.photo.author, 'Fixture Author'); assert.equal(museum.photo.license, 'CC BY-SA 4.0')
-      assert.equal(museum.photo.licenseUrl, 'https://creativecommons.org/licenses/by-sa/4.0/')
-      assert.deepEqual(mediaCalls, ['www.wikidata.org', 'commons.wikimedia.org'])
-      assert.equal(calls.length, 16); includePhoto = false
-    })
-    await t.test('selected category and a details/Wikipedia photo lookup cross real RPC, charge one lookup and reuse its cached result', async () => {
-      detailsOnly = true
-      const response = await post('attractions', { descriptor, category: 'museums' }); assert.equal(response.status, 200)
-      const data = await response.json(); assert.equal(data.places[0].id, 'details-museum'); assert.equal(calls.length, 17)
-      const photo = await post('attractions/photo', { descriptor, placeId: 'details-museum' }); assert.equal(photo.status, 200, await photo.clone().text())
-      const result = await photo.json(); assert.equal(result.photo.author, 'Fixture Author'); assert.equal(result.placeId, 'details-museum')
-      assert.equal(photo.headers.get('Cache-Control'), 'no-store'); assert.equal(calls.length, 18)
-      assert.ok(mediaCalls.includes('en.wikipedia.org'))
-      assert.equal((await post('attractions/photo', { descriptor, placeId: 'details-museum' })).status, 200); assert.equal(calls.length, 18)
-      assert.equal((await post('attractions/photo', { descriptor, placeId: 'unknown-venue' })).status, 400); assert.equal(calls.length, 18)
-    })
-    await t.test('an unreferenced venue uses its coordinate-verified article photo through native RPC without an extra Geoapify attempt', async () => {
-      articleOnly = true
-      const before = calls.length
-      const list = await post('attractions', { descriptor, category: 'museums' }); assert.equal(list.status, 200)
-      assert.equal((await list.json()).places[0].id, 'article-museum')
-      const response = await post('attractions/photo', { descriptor, placeId: 'article-museum' })
-      assert.equal(response.status, 200, await response.clone().text())
-      const result = await response.json(); assert.equal(result.photo.author, 'Fixture Author')
-      assert.equal(result.photo.pageUrl, 'https://commons.wikimedia.org/wiki/File:ArticleFixture.jpg')
-      assert.equal(result.diagnostic.status, 'available'); assert.equal(articleQueries, 1)
-      assert.equal(calls.length, before + 2) // one category, one exact details; article/media calls are separate
-      assert.equal((await post('attractions/photo', { descriptor, placeId: 'article-museum' })).status, 200)
-      assert.equal(calls.length, before + 2); assert.equal(articleQueries, 1)
+    await t.test('media-tagged places stay text-only and restaurants use only one category request', async () => {
+      failParks = false; const before = calls.length
+      const response = await post('attractions', { descriptor, category: 'restaurants' }); assert.equal(response.status, 200)
+      assert.equal(calls.length, before + 1)
+      const places = (await response.json()).places; assert.equal(places.length, 1)
+      for (const place of places) {
+        assert.equal(place.photo, undefined); assert.equal(place.wikipedia, undefined); assert.equal(place.commonsFile, undefined)
+      }
+      const retired = await post('attractions/photo', { descriptor, placeId: 'fixture-museum' })
+      assert.equal(retired.status, 404); assert.equal(retired.headers.get('Cache-Control'), 'no-store')
+      assert.equal(calls.length, before + 1)
     })
     await t.test('an attraction 429 persists the same cooldown used by search and survives restart', async () => {
       throttle = true; const before = calls.length

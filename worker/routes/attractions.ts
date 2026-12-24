@@ -1,4 +1,4 @@
-import { attractionsRequestSchema, attractionsDataSchema, ATTRACTION_RADIUS_METERS, attractionPhotoRequestSchema, attractionPhotoResponseSchema } from '../../shared/contracts/attractions'
+import { attractionsRequestSchema, attractionsDataSchema, ATTRACTION_RADIUS_METERS } from '../../shared/contracts/attractions'
 import { ApiFault, faultResponse, privateHeaders, readLimitedJson } from '../http'
 import { checkClientBudget } from '../security/client-budget'
 import { hasSigningSecret, LocationReferences } from '../security/location-references'
@@ -10,8 +10,7 @@ export interface AttractionsEnv extends Pick<LocationEnv, 'LOCATION_SIGNING_SECR
 }
 export async function handleAttractions(request: Request, env: AttractionsEnv): Promise<Response | null> {
   const url = new URL(request.url)
-  if (!['/api/attractions', '/api/attractions/photo'].includes(url.pathname)) return null
-  const photo = url.pathname === '/api/attractions/photo'
+  if (url.pathname !== '/api/attractions') return null
   const requestId = crypto.randomUUID()
   try {
     if (request.method !== 'POST') return Response.json({ error: { code: 'METHOD_NOT_ALLOWED', message: 'Use POST.', requestId } },
@@ -24,21 +23,13 @@ export async function handleAttractions(request: Request, env: AttractionsEnv): 
     let body: unknown
     try { body = await readLimitedJson(request.body, 8192, 2000, new ApiFault(413, 'PAYLOAD_TOO_LARGE', 'The request is too large.'), new ApiFault(408, 'REQUEST_TIMEOUT', 'The request took too long.')) }
     catch (error) { if (error instanceof ApiFault) throw error; throw new ApiFault(400, 'INVALID_INPUT', 'Send valid JSON.') }
-    const input = (photo ? attractionPhotoRequestSchema : attractionsRequestSchema).safeParse(body)
+    const input = attractionsRequestSchema.safeParse(body)
     if (!input.success) throw new ApiFault(400, 'INVALID_INPUT', 'Select a valid location.')
     if (env.ATTRACTIONS_LOOKUPS_ENABLED !== 'true') throw new ApiFault(503, 'SERVICE_UNAVAILABLE', 'Attraction discovery is not enabled yet.')
     if (!hasSigningSecret(env.LOCATION_SIGNING_SECRET) || !env.GEOAPIFY_BUDGET) throw new ApiFault(503, 'SERVICE_UNAVAILABLE', 'Attraction services are not configured.')
     const origin = await new LocationReferences(env.LOCATION_SIGNING_SECRET).verify(input.data.descriptor, 'origin')
     await checkClientBudget(request, env, env.LOCATION_SIGNING_SECRET, 'Attraction')
     const service = env.GEOAPIFY_BUDGET.getByName(GEOAPIFY_BUDGET_NAME)
-    if (photo) {
-      if (!service.attractionPhoto || !('placeId' in input.data)) throw new ApiFault(503, 'SERVICE_UNAVAILABLE', 'Venue photo services are not configured.')
-      const reply = await service.attractionPhoto(origin.place.coordinates, input.data.placeId)
-      if (!reply.ok) throw new ApiFault(reply.status, reply.code, reply.message, reply.retryAfterSeconds)
-      const result = attractionPhotoResponseSchema.safeParse(reply.result)
-      if (!result.success) throw new ApiFault(502, 'PROVIDER_INVALID_RESPONSE', 'Venue photo data could not be read.')
-      return Response.json(result.data, { headers: privateHeaders })
-    }
     if (!service.attractions) throw new ApiFault(503, 'SERVICE_UNAVAILABLE', 'Attraction services are not configured.')
     const reply = 'category' in input.data && input.data.category ? await service.attractions(origin.place.coordinates, input.data.category) : await service.attractions(origin.place.coordinates)
     if (!reply.ok) throw new ApiFault(reply.status, reply.code, reply.message, reply.retryAfterSeconds)

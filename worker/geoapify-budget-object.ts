@@ -8,11 +8,8 @@ import { OpenMeteo } from './providers/open-meteo'
 import { NearbyDiscovery, type NearbyReply } from './providers/nearby'
 import { discoverCandidates } from './providers/geoapify-places'
 import { AttractionsDiscovery, type AttractionsReply } from './providers/attractions'
-import { AttractionPhotos } from './providers/attraction-photos'
 import { loadAttractionCategory } from './providers/attraction-places'
-import { enabledAttractionCategorySchema, attractionPhotoRequestSchema, type AttractionCategory } from '../shared/contracts/attractions'
-import { VenuePhotos } from './providers/venue-photos'
-import { loadAttractionDetails } from './providers/attraction-details'
+import { enabledAttractionCategorySchema, type AttractionCategory } from '../shared/contracts/attractions'
 
 type BudgetEnv = { GEOAPIFY_API_KEY?: string; UPSTREAM_LOOKUPS_ENABLED?: string; WEATHER_LOOKUPS_ENABLED?: string; NEARBY_LOOKUPS_ENABLED?: string; ATTRACTIONS_LOOKUPS_ENABLED?: string }
 export class GeoapifyBudget extends DurableObject<BudgetEnv> {
@@ -20,8 +17,6 @@ export class GeoapifyBudget extends DurableObject<BudgetEnv> {
   private readonly weatherProvider: BudgetedWeather
   private readonly nearbyProvider: NearbyDiscovery
   private readonly attractionsProvider: AttractionsDiscovery
-  private readonly photos = new AttractionPhotos()
-  private readonly venuePhotos: VenuePhotos
   constructor(ctx: DurableObjectState, env: BudgetEnv) {
     super(ctx, env)
     this.provider = new BudgetedGeoapify(ctx.storage, new Geoapify(env.GEOAPIFY_API_KEY ?? ''))
@@ -32,7 +27,6 @@ export class GeoapifyBudget extends DurableObject<BudgetEnv> {
     })
     this.attractionsProvider = new AttractionsDiscovery((point, category, deadline) =>
       this.provider.bounded(ms => loadAttractionCategory(env.GEOAPIFY_API_KEY ?? '', point, category, ms), deadline))
-    this.venuePhotos = new VenuePhotos(place => this.provider.bounded(ms => loadAttractionDetails(env.GEOAPIFY_API_KEY ?? '', place, ms), Date.now() + 8000), this.photos)
   }
   private disabled(): Extract<BudgetReply, { ok: false }> | null {
     if (this.env.UPSTREAM_LOOKUPS_ENABLED !== 'true' || !this.env.GEOAPIFY_API_KEY || this.env.GEOAPIFY_API_KEY.startsWith('replace-with-')) {
@@ -75,20 +69,6 @@ export class GeoapifyBudget extends DurableObject<BudgetEnv> {
     const parsed = coordinatesSchema.safeParse(input)
     if (!parsed.success) return { ok: false, status: 400, code: 'INVALID_INPUT', message: 'Select a valid location.' }
     if (category !== undefined && !enabledAttractionCategorySchema.safeParse(category).success) return { ok: false, status: 400, code: 'INVALID_INPUT', message: 'Select a valid category.' }
-    const deadline = Date.now() + 15000
-    const reply = await this.attractionsProvider.discover(parsed.data, category)
-    if (reply.ok) {
-      reply.result.places = await this.photos.enrich(reply.result.places, deadline)
-      this.venuePhotos.register(reply.result.places)
-    }
-    return reply
-  }
-  async attractionPhoto(input: { lat: number; lon: number }, placeId: string) {
-    const disabled = this.disabled()
-    if (disabled) return disabled
-    if (this.env.ATTRACTIONS_LOOKUPS_ENABLED !== 'true') return { ok: false as const, status: 503, code: 'SERVICE_UNAVAILABLE' as const, message: 'Place photos are not enabled.' }
-    const coordinates = coordinatesSchema.safeParse(input), id = attractionPhotoRequestSchema.shape.placeId.safeParse(placeId)
-    if (!coordinates.success || !id.success) return { ok: false as const, status: 400, code: 'INVALID_INPUT' as const, message: 'Select a valid venue.' }
-    return this.venuePhotos.lookup(coordinates.data, id.data)
+    return this.attractionsProvider.discover(parsed.data, category)
   }
 }
