@@ -70,11 +70,13 @@ test('attractions and nearby discovery run together through the existing shared 
       import { GeoapifyBudget } from './budget-application.mjs';
       // Test-only instrumentation at the actual Worker dispatch boundary. Host
       // callback receipt times include variable RPC/event-loop scheduling delay.
-      const nativeFetch = globalThis.fetch.bind(globalThis);
-      globalThis.fetch = (input, init) => {
+      // Preserve workerd's native receiver checks. Binding/wrapping this in an
+      // arrow would hide an illegal invocation in application API clients.
+      const nativeFetch = globalThis.fetch;
+      globalThis.fetch = function(input, init) {
         const request = new Request(input, init);
         request.headers.set('X-Test-Dispatched-At', String(Date.now()));
-        return nativeFetch(request);
+        return nativeFetch.call(this, request);
       };
       export { GeoapifyBudget };
     ` }, { type: 'ESModule', path: 'budget-application.mjs', contents: application }],

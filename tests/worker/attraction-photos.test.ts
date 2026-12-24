@@ -61,6 +61,18 @@ describe('bounded exact-venue photo enrichment', () => {
     expect(report).toHaveBeenCalledWith({ status: 'metadata_unavailable', stage: 'wikidata', reason: 'network' })
     expect(JSON.stringify(report.mock.calls)).not.toContain('secret')
   })
+  it('accepts an explicitly declared public-domain dedication without inventing missing rights', async () => {
+    const metadata = { Artist: { value: 'Fixture Author &amp; Co' }, LicenseShortName: { value: 'Public domain' },
+      Copyrighted: { value: 'False' }, UsageTerms: { value: 'Public domain' } }
+    const place = attractionFixture('pd', { commonsFile: 'File:Fixture.jpg' })
+    const service = new AttractionPhotos(vi.fn(async () => Response.json(fileResponse({ extmetadata: metadata }))))
+    expect((await service.enrich([place]))[0].photo).toEqual({ ...photo, license: 'Public domain', licenseUrl: 'https://creativecommons.org/publicdomain/mark/1.0/' })
+    for (const changes of [{ Copyrighted: { value: 'True' } }, { UsageTerms: { value: 'Permission required' } }, { Copyrighted: undefined },
+      { LicenseUrl: { value: 'https://example.org/rights' } }]) {
+      const rejected = new AttractionPhotos(vi.fn(async () => Response.json(fileResponse({ extmetadata: { ...metadata, ...changes } }))))
+      expect((await rejected.enrich([place]))[0].photo).toBeUndefined()
+    }
+  })
   it('keeps usable photos when another entity has a no-value image claim or malformed file metadata', async () => {
     const fetcher = vi.fn<typeof fetch>(async input => new URL(String(input)).hostname === 'www.wikidata.org'
       ? Response.json({ entities: { Q1: { claims: { P18: [{ mainsnak: { datavalue: { value: 'Fixture.jpg', type: 'string' } } }] } }, Q2: { claims: { P18: [{ mainsnak: { snaktype: 'novalue' } }] } } } })

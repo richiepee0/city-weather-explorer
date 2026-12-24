@@ -37,7 +37,10 @@ export class AttractionPhotos {
   private retryAt = 0
   private readonly fetcher: typeof fetch
   private readonly now: () => number
-  constructor(fetcher: typeof fetch = fetch, now = Date.now) { this.fetcher = fetcher; this.now = now }
+  constructor(fetcher: typeof fetch = fetch, now = Date.now) {
+    // Native Workers fetch rejects a client instance as its receiver.
+    this.fetcher = (input, init) => fetcher(input, init); this.now = now
+  }
   private get<T>(cache: Map<string, Entry<T>>, key: string) {
     const entry = cache.get(key)
     if (entry && entry.until > this.now()) return entry
@@ -123,7 +126,7 @@ export class AttractionPhotos {
       for (let start = 0; start < absent.length && this.now() < deadline; start += 50) {
         const batch = absent.slice(start, start + 50)
         const parsed = filesSchema.safeParse(await this.request('commons.wikimedia.org', { action: 'query', titles: batch.join('|'), redirects: '1', prop: 'imageinfo',
-          iiprop: 'url|mime|extmetadata', iiurlwidth: '640', iiextmetadatafilter: 'Artist|LicenseShortName|LicenseUrl|Restrictions' }, deadline, note, requestLimit))
+          iiprop: 'url|mime|extmetadata', iiurlwidth: '640', iiextmetadatafilter: 'Artist|LicenseShortName|LicenseUrl|Restrictions|Copyrighted|UsageTerms' }, deadline, note, requestLimit))
         if (!parsed.success) { note({ status: 'metadata_unavailable', reason: 'invalid_response', stage: 'commons' }); break }
         const pages = parsed.data.query.pages.flatMap(raw => { const page = fileSchema.safeParse(raw); return page.success ? [page.data] : [] })
         for (const file of batch) {
@@ -135,9 +138,13 @@ export class AttractionPhotos {
           if (info && ['image/jpeg', 'image/png', 'image/webp'].includes(info.mime) && !info.extmetadata.Restrictions?.value) {
             const license = info.extmetadata.LicenseShortName?.value as Photo['license']
             const expected = licenseUrls[license], supplied = info.extmetadata.LicenseUrl?.value?.replace(/^http:/u, 'https:').replace(/\/$/u, '')
-            // A recognized licence and its matching URL are both required. Metadata
-            // HTML is reduced to plain text, never inserted as markup.
-            if (expected && supplied === expected.replace(/\/$/u, '')) {
+            // Public-domain dedications need no licence URL. Require both explicit
+            // machine-readable declarations before using the canonical status link.
+            const publicDomain = license === 'Public domain' && !supplied
+              && info.extmetadata.Copyrighted?.value.toLowerCase() === 'false' && info.extmetadata.UsageTerms?.value === 'Public domain'
+            // All other licences require their matching URL. Metadata HTML becomes
+            // plain credit text, never markup.
+            if (expected && (supplied === expected.replace(/\/$/u, '') || publicDomain)) {
               const value = attractionPhotoSchema.safeParse({ url: info.thumburl, pageUrl: info.descriptionurl,
                 author: metadataText(info.extmetadata.Artist?.value ?? ''), license, licenseUrl: expected })
               if (value.success) photo = value.data
