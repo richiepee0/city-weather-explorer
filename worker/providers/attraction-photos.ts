@@ -11,6 +11,7 @@ const licenseUrls: Record<Photo['license'], string> = {
   'CC BY 3.0': 'https://creativecommons.org/licenses/by/3.0/', 'CC BY-SA 3.0': 'https://creativecommons.org/licenses/by-sa/3.0/',
   CC0: 'https://creativecommons.org/publicdomain/zero/1.0/', 'Public domain': 'https://creativecommons.org/publicdomain/mark/1.0/',
 }
+type ArticleFile = { file: string; shared: string }
 const metadataText = (value: string) => value.replace(/<[^>]*>/gu, '').replace(/&amp;/gu, '&').replace(/&quot;/gu, '"')
   .replace(/&#39;|&apos;/gu, "'").replace(/&nbsp;/gu, ' ').replace(/&#(x[\da-f]+|\d+);/giu, (_match, digits: string) => {
     const code = digits.toLowerCase().startsWith('x') ? parseInt(digits.slice(1), 16) : Number(digits)
@@ -34,7 +35,7 @@ export class AttractionPhotos {
   private readonly entities = new Map<string, Entry<string | null>>()
   private readonly files = new Map<string, Entry<Photo | null>>()
   private readonly wikipedia = new Map<string, Entry<string | null>>()
-  private readonly articles = new Map<string, Entry<string | null>>()
+  private readonly articles = new Map<string, Entry<ArticleFile | null>>()
   private busy = false
   private retryAt = 0
   private readonly fetcher: typeof fetch
@@ -97,8 +98,7 @@ export class AttractionPhotos {
     const shared = sourceCommonsFile(page?.thumbnail?.source)
     // The thumbnail must identify the same file in Commons, excluding local
     // Wikipedia/fair-use images and same-name images from other repositories.
-    const file = named.success && shared?.replace(/_/gu, ' ') === named.data.replace(/_/gu, ' ') ? named.data : null
-    const verified = file && point && distanceMeters(place.coordinates, point) <= 150 ? file : null
+    const verified = named.success && shared && point && distanceMeters(place.coordinates, point) <= 150 ? { file: named.data, shared } : null
     this.put(this.articles, key, verified)
     return verified
   }
@@ -190,8 +190,15 @@ export class AttractionPhotos {
       const existing = card ? fileFor(places[0]) : null
       if (card && !places[0].photo && !(existing && this.get(this.files, existing)?.value)
         && diagnostic?.status !== 'metadata_unavailable' && this.now() < deadline && !this.cooldownSeconds()) {
-        const file = await this.verifiedArticleFile(places[0], deadline, note, requestLimit)
-        if (file) { places = [{ ...places[0], commonsFile: file }]; await loadFiles([file]) }
+        const article = await this.verifiedArticleFile(places[0], deadline, note, requestLimit)
+        if (article) {
+          await loadFiles([article.file])
+          const photo = this.get(this.files, article.file)?.value, resolved = sourceCommonsFile(photo?.url)
+          // File aliases are legitimate only when Commons resolves the requested
+          // article image to the exact file identified by its shared thumbnail.
+          if (photo && resolved?.replace(/_/gu, ' ') === article.shared.replace(/_/gu, ' ')) places = [{ ...places[0], commonsFile: article.file }]
+          else if (photo) note({ status: 'metadata_rejected', stage: 'commons' })
+        }
       }
       const enriched = places.map(place => {
         const file = fileFor(place), photo = file ? this.get(this.files, file)?.value : null
