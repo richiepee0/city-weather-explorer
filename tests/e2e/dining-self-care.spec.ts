@@ -7,7 +7,7 @@ import { resolvedFixture } from '../worker/weather-fixtures'
 test('phone visitors browse restaurants with resolved credited photos while self-care choices stay paused', async ({ page }, info) => {
   await page.setViewportSize({ width: 390, height: 844 })
   const selection = resolvedFixture(), calls: string[] = [], photos: string[] = []
-  const imageUrl = 'https://upload.wikimedia.org/wikipedia/commons/a/ab/Fixture.jpg'
+  const imageUrl = 'https://thumb.wikimedia.org/wikipedia/commons/thumb/a/ab/Fixture.jpg/640px-Fixture.jpg'
   await page.route('**/api/locations/search', route => route.fulfill({ json: { options: [{ reference: 'fixture-option', origin: selection.location }], meta: selection.meta } }))
   await page.route('**/api/locations/resolve', route => route.fulfill({ json: selection }))
   await page.route('**/api/weather', route => {

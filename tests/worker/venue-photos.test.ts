@@ -55,6 +55,21 @@ describe('venue photo details and identity', () => {
     const failed = new VenuePhotos(vi.fn().mockRejectedValue(new ApiFault(429, 'RATE_LIMITED', 'Wait.', 60)), media)
     failed.register([place]); expect(await failed.lookup(origin, place.id)).toMatchObject({ ok: false, status: 429, retryAfterSeconds: 60 })
   })
+  it('retains verified details across a media outage and prevents charged detail work during media cooldown', async () => {
+    let now = 1000
+    const fetcher = vi.fn<typeof fetch>().mockResolvedValueOnce(new Response(null, { status: 429, headers: { 'Retry-After': '60' } }))
+      .mockResolvedValueOnce(Response.json({ query: { pages: [] } }))
+    const details = vi.fn(async (value: Attraction) => ({ ...value, commonsFile: 'File:Fixture.jpg' }))
+    const service = new VenuePhotos(details, new AttractionPhotos(fetcher, () => now), () => now)
+    service.register([place, { ...place, id: 'second-venue' }])
+    expect(await service.lookup(origin, place.id)).toMatchObject({ ok: true, result: { photo: null, diagnostic: { status: 'metadata_unavailable', upstreamStatus: 429 } } })
+    expect(await service.lookup(origin, 'second-venue')).toMatchObject({ ok: false, status: 429, retryAfterSeconds: 60 })
+    expect(details).toHaveBeenCalledTimes(1)
+    now += 61000
+    expect(await service.lookup(origin, place.id)).toMatchObject({ ok: true, result: { photo: null, diagnostic: { status: 'no_image' } } })
+    expect(details).toHaveBeenCalledTimes(1); expect(fetcher).toHaveBeenCalledTimes(2)
+    await service.lookup(origin, place.id); expect(fetcher).toHaveBeenCalledTimes(2)
+  })
   it('resolves a source-linked Wikipedia redirect to Wikidata then a credited Commons photo', async () => {
     const fetcher = vi.fn(async input => {
       const url = new URL(input)

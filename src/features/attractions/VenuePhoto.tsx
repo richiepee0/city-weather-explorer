@@ -10,9 +10,11 @@ export function VenuePhoto({ place, selection, retrievedAt }: { place: Attractio
     enabled: !place.photo, staleTime: 3600000, gcTime: 3600000, retry: false,
     refetchOnMount: false, refetchOnWindowFocus: false, refetchOnReconnect: false,
     queryFn: ({ signal }) => loadVenuePhoto(selection, place.id, signal) })
-  const photo = place.photo ?? query.data ?? undefined
+  const photo = place.photo ?? query.data?.photo ?? undefined
+  const unavailable = query.data?.diagnostic?.status === 'metadata_unavailable'
   const refreshPlaces = query.error instanceof WeatherError && query.error.code === 'INVALID_INPUT'
   return <><AttractionPhoto key={photo?.url ?? 'none'} place={photo ? { ...place, photo } : place}
-    status={photo ? undefined : refreshPlaces ? 'Refresh places to find this photo' : query.isError ? 'Photo lookup unavailable' : query.isPending ? 'Finding venue photo…' : undefined} />
-    {query.isError && !photo && !refreshPlaces && <button type="button" disabled={query.isFetching} onClick={() => void query.refetch({ cancelRefetch: false })} aria-label={`Try photo again for ${place.name}`}>Try photo again</button>}</>
+    diagnostic={query.data?.diagnostic}
+    status={photo ? undefined : refreshPlaces ? 'Refresh places to find this photo' : query.isError || unavailable ? 'Photo lookup unavailable' : query.isPending ? 'Finding venue photo…' : undefined} />
+    {(query.isError || unavailable) && !photo && !refreshPlaces && <button type="button" disabled={query.isFetching} onClick={() => void query.refetch({ cancelRefetch: false })} aria-label={`Try photo again for ${place.name}`}>Try photo again</button>}</>
 }

@@ -1,4 +1,4 @@
-import { ATTRACTION_RADIUS_METERS, enabledAttractionCategories, type Attraction, type attractionPhotoResponseSchema } from '../../shared/contracts/attractions'
+import { ATTRACTION_RADIUS_METERS, enabledAttractionCategories, type Attraction, type PhotoDiagnostic, type attractionPhotoResponseSchema } from '../../shared/contracts/attractions'
 import type { z } from 'zod'
 import { distanceMeters } from '../../shared/distance'
 import { ApiFault } from '../http'
@@ -11,10 +11,11 @@ export class VenuePhotos {
   private readonly known = new Map<string, { place: Attraction; until: number }>()
   private readonly cache = new Map<string, { result: Result; until: number }>()
   private readonly running = new Map<string, Promise<Result>>()
+  private readonly detailCache = new Map<string, { place: Attraction; until: number }>()
   private readonly details: (place: Attraction) => Promise<Attraction>
-  private readonly media: Pick<AttractionPhotos, 'enrich'>
+  private readonly media: Pick<AttractionPhotos, 'enrich'> & Partial<Pick<AttractionPhotos, 'cooldownSeconds'>>
   private readonly now: () => number
-  constructor(details: (place: Attraction) => Promise<Attraction>, media: Pick<AttractionPhotos, 'enrich'>, now = Date.now) {
+  constructor(details: (place: Attraction) => Promise<Attraction>, media: Pick<AttractionPhotos, 'enrich'> & Partial<Pick<AttractionPhotos, 'cooldownSeconds'>>, now = Date.now) {
     this.details = details; this.media = media; this.now = now
   }
   register(places: Attraction[]) {
@@ -38,12 +39,21 @@ export class VenuePhotos {
       let task = this.running.get(identity)
       if (!task) {
         task = (async () => {
-          const details = entry.place.photo ? entry.place : await this.details(entry.place)
-          const enriched = (await this.media.enrich([details]))[0]
-          const result = { placeId, photo: enriched.photo ?? null }
-          this.cache.delete(identity)
-          if (this.cache.size >= 256) this.cache.delete(this.cache.keys().next().value!)
-          this.cache.set(identity, { result, until: this.now() + (result.photo ? 86400000 : 900000) })
+          const cooldown = this.media.cooldownSeconds?.() ?? 0
+          if (cooldown && !entry.place.photo) throw new ApiFault(429, 'RATE_LIMITED', 'Photo lookup is temporarily limited.', cooldown)
+          const previous = this.detailCache.get(identity)
+          const details = entry.place.photo ? entry.place : previous && previous.until > this.now() ? previous.place : await this.details(entry.place)
+          this.detailCache.delete(identity)
+          if (this.detailCache.size >= 256) this.detailCache.delete(this.detailCache.keys().next().value!)
+          this.detailCache.set(identity, { place: { ...details, distanceMeters: 0 }, until: this.now() + 3600000 })
+          let diagnostic: PhotoDiagnostic | undefined
+          const enriched = (await this.media.enrich([details], undefined, value => { diagnostic = value }))[0]
+          const result: Result = { placeId, photo: enriched.photo ?? null, ...(diagnostic ? { diagnostic } : {}) }
+          if (diagnostic?.status !== 'metadata_unavailable') {
+            this.cache.delete(identity)
+            if (this.cache.size >= 256) this.cache.delete(this.cache.keys().next().value!)
+            this.cache.set(identity, { result, until: this.now() + (result.photo ? 86400000 : 900000) })
+          }
           return result
         })().finally(() => this.running.delete(identity))
         this.running.set(identity, task)

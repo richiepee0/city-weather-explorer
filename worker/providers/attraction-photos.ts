@@ -1,5 +1,5 @@
 import { z } from 'zod'
-import { attractionPhotoSchema, commonsFileSchema, wikidataIdSchema, type Attraction } from '../../shared/contracts/attractions'
+import { attractionPhotoSchema, commonsFileSchema, wikidataIdSchema, type Attraction, type PhotoDiagnostic } from '../../shared/contracts/attractions'
 import { compareText } from '../../shared/attraction-identity'
 import { ApiFault, readLimitedJson } from '../http'
 
@@ -20,7 +20,8 @@ const entitySchema = z.object({ claims: z.object({ P18: z.array(z.unknown()).max
 const imageClaimSchema = z.object({
   rank: z.string().optional(), mainsnak: z.object({ datavalue: z.object({ value: z.string(), type: z.literal('string') }) }),
 })
-const filesSchema = z.object({ query: z.object({ pages: z.array(z.unknown()).max(50) }) })
+const titleLinksSchema = z.array(z.object({ from: z.string(), to: z.string() })).max(100).optional()
+const filesSchema = z.object({ query: z.object({ pages: z.array(z.unknown()).max(50), normalized: titleLinksSchema, redirects: titleLinksSchema }) })
 const fileSchema = z.object({ title: z.string(), imageinfo: z.array(z.object({
   thumburl: z.string().optional(), descriptionurl: z.string(), mime: z.string(),
   extmetadata: z.record(z.string(), z.object({ value: z.string() })),
@@ -47,8 +48,11 @@ export class AttractionPhotos {
     if (cache.size >= 256) cache.delete(cache.keys().next().value!)
     cache.set(key, { value, until: this.now() + (value === null ? 3600000 : 86400000) })
   }
-  private async request(host: 'www.wikidata.org' | 'commons.wikimedia.org' | 'en.wikipedia.org', params: Record<string, string>, deadline: number) {
-    if (this.now() >= deadline || this.now() < this.retryAt) return null
+  cooldownSeconds() { return Math.max(0, Math.ceil((this.retryAt - this.now()) / 1000)) }
+  private async request(host: 'www.wikidata.org' | 'commons.wikimedia.org' | 'en.wikipedia.org', params: Record<string, string>, deadline: number, report: (value: PhotoDiagnostic) => void) {
+    const stage = host === 'www.wikidata.org' ? 'wikidata' : host === 'commons.wikimedia.org' ? 'commons' : 'wikipedia'
+    const unavailable = (upstreamStatus?: number) => report({ status: 'metadata_unavailable', stage, ...(upstreamStatus ? { upstreamStatus } : {}) })
+    if (this.now() >= deadline || this.now() < this.retryAt) { unavailable(); return null }
     const url = new URL(`https://${host}/w/api.php`)
     for (const [key, value] of Object.entries({ ...params, format: 'json', formatversion: '2', maxlag: '5' })) url.searchParams.set(key, value)
     const controller = new AbortController(), timeoutMs = Math.min(1800, deadline - this.now())
@@ -60,15 +64,17 @@ export class AttractionPhotos {
         const raw = response.headers.get('Retry-After'), seconds = raw && /^\d+$/u.test(raw) ? Number(raw) : 60
         this.retryAt = this.now() + Math.min(86400, Math.max(1, seconds)) * 1000
       }
-      if (!response.ok || !/^application\/(?:[\w.+-]+\+)?json(?:;|$)/iu.test(response.headers.get('Content-Type') ?? '')) return null
+      if (!response.ok || !/^application\/(?:[\w.+-]+\+)?json(?:;|$)/iu.test(response.headers.get('Content-Type') ?? '')) { unavailable(response.status); return null }
       const fault = new ApiFault(502, 'PROVIDER_INVALID_RESPONSE', 'Photo metadata unavailable.')
       return await readLimitedJson(response.body, host === 'www.wikidata.org' ? 2 * 1024 * 1024 : 512 * 1024, Math.max(1, deadline - this.now()), fault, fault)
-    } catch { return null } finally { clearTimeout(timer) }
+    } catch { unavailable(); return null } finally { clearTimeout(timer) }
   }
-  async enrich(places: Attraction[], remainingDeadline = this.now() + 3000): Promise<Attraction[]> {
-    if (places.length > 80 || this.busy || this.now() >= remainingDeadline) return places
+  async enrich(places: Attraction[], remainingDeadline = this.now() + 3000, report: (value: PhotoDiagnostic) => void = () => {}): Promise<Attraction[]> {
+    if (places.length > 80 || this.busy || this.now() >= remainingDeadline) { report({ status: 'metadata_unavailable' }); return places }
     this.busy = true
     const deadline = Math.min(remainingDeadline, this.now() + 3000)
+    let diagnostic: PhotoDiagnostic | undefined
+    const note = (value: PhotoDiagnostic) => { diagnostic ??= value }
     try {
       // Resolve an exact, source-linked English Wikipedia article to its entity.
       // This follows page normalization/redirect metadata, never a name search.
@@ -76,13 +82,13 @@ export class AttractionPhotos {
       const absentTitles = titles.filter(title => !this.get(this.wikipedia, title))
       for (let start = 0; start < absentTitles.length && this.now() < deadline; start += 50) {
         const batch = absentTitles.slice(start, start + 50)
-        const raw = await this.request('en.wikipedia.org', { action: 'query', titles: batch.join('|'), prop: 'pageprops', ppprop: 'wikibase_item', redirects: '1' }, deadline)
+        const raw = await this.request('en.wikipedia.org', { action: 'query', titles: batch.join('|'), prop: 'pageprops', ppprop: 'wikibase_item', redirects: '1' }, deadline, note)
         const parsed = z.object({ query: z.object({
           normalized: z.array(z.object({ from: z.string(), to: z.string() })).optional(),
           redirects: z.array(z.object({ from: z.string(), to: z.string() })).optional(),
           pages: z.array(z.object({ title: z.string(), pageprops: z.object({ wikibase_item: wikidataIdSchema.optional() }).optional() })),
         }) }).safeParse(raw)
-        if (!parsed.success) break
+        if (!parsed.success) { note({ status: 'metadata_unavailable', stage: 'wikipedia' }); break }
         for (const title of batch) {
           let target = title
           const links = [...(parsed.data.query.normalized ?? []), ...(parsed.data.query.redirects ?? [])]
@@ -97,8 +103,8 @@ export class AttractionPhotos {
       // At most 80 venues: two entity batches and two file batches, no retries.
       for (let start = 0; start < missing.length && this.now() < deadline; start += 50) {
         const batch = missing.slice(start, start + 50)
-        const parsed = entitiesSchema.safeParse(await this.request('www.wikidata.org', { action: 'wbgetentities', ids: batch.join('|'), props: 'claims' }, deadline))
-        if (!parsed.success) break
+        const parsed = entitiesSchema.safeParse(await this.request('www.wikidata.org', { action: 'wbgetentities', ids: batch.join('|'), props: 'claims' }, deadline, note))
+        if (!parsed.success) { note({ status: 'metadata_unavailable', stage: 'wikidata' }); break }
         for (const id of batch) {
           const entity = entitySchema.safeParse(parsed.data.entities[id])
           const images = (entity.success ? entity.data.claims?.P18 ?? [] : []).flatMap(raw => {
@@ -115,12 +121,15 @@ export class AttractionPhotos {
       const absent = files.filter(file => !this.get(this.files, file))
       for (let start = 0; start < absent.length && this.now() < deadline; start += 50) {
         const batch = absent.slice(start, start + 50)
-        const parsed = filesSchema.safeParse(await this.request('commons.wikimedia.org', { action: 'query', titles: batch.join('|'), prop: 'imageinfo',
-          iiprop: 'url|mime|extmetadata', iiurlwidth: '640', iiextmetadatafilter: 'Artist|LicenseShortName|LicenseUrl|Restrictions' }, deadline))
-        if (!parsed.success) break
+        const parsed = filesSchema.safeParse(await this.request('commons.wikimedia.org', { action: 'query', titles: batch.join('|'), redirects: '1', prop: 'imageinfo',
+          iiprop: 'url|mime|extmetadata', iiurlwidth: '640', iiextmetadatafilter: 'Artist|LicenseShortName|LicenseUrl|Restrictions' }, deadline, note))
+        if (!parsed.success) { note({ status: 'metadata_unavailable', stage: 'commons' }); break }
         const pages = parsed.data.query.pages.flatMap(raw => { const page = fileSchema.safeParse(raw); return page.success ? [page.data] : [] })
         for (const file of batch) {
-          const page = pages.find(page => page.title.replace(/_/gu, ' ') === file.replace(/_/gu, ' ')), info = page?.imageinfo?.[0]
+          let target = file
+          const links = [...(parsed.data.query.normalized ?? []), ...(parsed.data.query.redirects ?? [])]
+          for (let step = 0; step < 5; step++) { const link = links.find(link => link.from === target); if (!link) break; target = link.to }
+          const page = pages.find(page => page.title.replace(/_/gu, ' ') === target.replace(/_/gu, ' ')), info = page?.imageinfo?.[0]
           let photo: Photo | null = null
           if (info && ['image/jpeg', 'image/png', 'image/webp'].includes(info.mime) && !info.extmetadata.Restrictions?.value) {
             const license = info.extmetadata.LicenseShortName?.value as Photo['license']
@@ -133,13 +142,17 @@ export class AttractionPhotos {
               if (value.success) photo = value.data
             }
           }
+          if (info && !photo) note({ status: 'metadata_rejected', stage: 'commons' })
           this.put(this.files, file, photo)
         }
       }
-      return places.map(place => {
+      const enriched = places.map(place => {
         const file = fileFor(place), photo = file ? this.get(this.files, file)?.value : null
         return photo ? { ...place, photo } : place
       })
+      report(enriched.some(place => place.photo) ? { status: 'available' } : diagnostic ?? { status: this.now() >= deadline ? 'metadata_unavailable'
+        : places.some(place => place.wikidata || place.wikipedia || place.commonsFile) ? 'no_image' : 'no_reference' })
+      return enriched
     } finally { this.busy = false }
   }
 }

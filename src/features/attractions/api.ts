@@ -41,7 +41,7 @@ export function loadVenuePhoto(selection: LocationResolveResponse, placeId: stri
       }
       const result = attractionPhotoResponseSchema.parse(payload)
       if (result.placeId !== placeId) throw new WeatherError('Venue photo could not be matched.', 'PROVIDER_INVALID_RESPONSE')
-      return result.photo
+      return result
     } catch (error) {
       if (error instanceof WeatherError && error.code === 'RATE_LIMITED') photoRetryAt = Math.max(photoRetryAt, error.retryAt)
       throw error
