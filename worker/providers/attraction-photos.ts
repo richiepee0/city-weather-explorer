@@ -108,7 +108,9 @@ export class AttractionPhotos {
     const card = mode === 'card' && places.length === 1
     const deadline = Math.min(remainingDeadline, this.now() + (card ? 8000 : 3000)), requestLimit = card ? 3500 : 1800
     let diagnostic: PhotoDiagnostic | undefined
-    const note = (value: PhotoDiagnostic) => { diagnostic ??= value }
+    const note = (value: PhotoDiagnostic) => {
+      if (!diagnostic || (value.status === 'metadata_unavailable' && diagnostic.status !== 'metadata_unavailable')) diagnostic = value
+    }
     try {
       // Resolve an exact, source-linked English Wikipedia article to its entity.
       // This follows page normalization/redirect metadata, never a name search.

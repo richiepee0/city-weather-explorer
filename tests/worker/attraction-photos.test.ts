@@ -109,6 +109,13 @@ describe('bounded exact-venue photo enrichment', () => {
     const result = await new AttractionPhotos(fetcher).enrich([place], Date.now() + 8000, () => {}, 'card')
     expect(result[0].photo).toEqual(photo); expect(fetcher).toHaveBeenCalledTimes(2)
   })
+  it('keeps a transient fallback failure retryable even when the first image had unusable metadata', async () => {
+    const report = vi.fn(), fetcher = vi.fn<typeof fetch>(async input => new URL(String(input)).hostname === 'commons.wikimedia.org'
+      ? Response.json(fileResponse({ mime: 'image/svg+xml' })) : new Response(null, { status: 503 }))
+    await new AttractionPhotos(fetcher).enrich([attractionFixture('fallback-failure', { commonsFile: 'File:Fixture.jpg' })], Date.now() + 8000, report, 'card')
+    expect(report).toHaveBeenLastCalledWith({ status: 'metadata_unavailable', reason: 'http', stage: 'wikipedia', upstreamStatus: 503 })
+    expect(fetcher).toHaveBeenCalledTimes(2)
+  })
   it('falls back after a referenced entity has no image, but never after an upstream throttle', async () => {
     const place = attractionFixture('linked', { wikidata: 'Q1' })
     const fetcher = vi.fn<typeof fetch>(async input => {
