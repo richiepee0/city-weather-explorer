@@ -27,7 +27,7 @@ test('attractions and nearby discovery run together through the existing shared 
     }
     if (url.hostname === 'commons.wikimedia.org') {
       mediaCalls.push(url.hostname); assert.equal(url.searchParams.get('titles'), 'File:Fixture.jpg')
-      return Response.json({ query: { pages: [{ title: 'File:Fixture.jpg', imageinfo: [{ thumburl: 'https://upload.wikimedia.org/wikipedia/commons/thumb/a/ab/Fixture.jpg/640px-Fixture.jpg',
+      return Response.json({ query: { pages: [{ title: 'File:Fixture.jpg', imageinfo: [{ thumburl: 'https://thumb.wikimedia.org/wikipedia/commons/thumb/a/ab/Fixture.jpg/640px-Fixture.jpg',
         descriptionurl: 'https://commons.wikimedia.org/wiki/File:Fixture.jpg', mime: 'image/jpeg', extmetadata: { Artist: { value: '<b>Fixture Author</b>' }, LicenseShortName: { value: 'CC BY-SA 4.0' },
           LicenseUrl: { value: 'https://creativecommons.org/licenses/by-sa/4.0' } } }] }] } })
     }

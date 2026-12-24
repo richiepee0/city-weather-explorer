@@ -32,7 +32,8 @@ export function sourceCommonsFile(value: unknown): string | undefined {
     if (url.protocol !== 'https:' || url.port || url.username || url.password || url.search || url.hash) return undefined
     let file: string | undefined
     if (url.hostname === 'commons.wikimedia.org' && url.pathname.startsWith('/wiki/File:')) file = decodeURIComponent(url.pathname.slice('/wiki/'.length))
-    if (url.hostname === 'upload.wikimedia.org' && url.pathname.startsWith('/wikipedia/commons/')) {
+    if ((url.hostname === 'upload.wikimedia.org' && url.pathname.startsWith('/wikipedia/commons/'))
+      || (url.hostname === 'thumb.wikimedia.org' && url.pathname.startsWith('/wikipedia/commons/thumb/'))) {
       const parts = url.pathname.split('/')
       file = `File:${decodeURIComponent(parts[url.pathname.startsWith('/wikipedia/commons/thumb/') ? parts.length - 2 : parts.length - 1])}`
     }
@@ -57,7 +58,8 @@ const fixedUrl = (host: string, prefix: string) => z.string().max(2048).refine(v
   try { const url = new URL(value); return url.protocol === 'https:' && url.hostname === host && !url.port && !url.username && !url.password && url.pathname.startsWith(prefix) && !url.hash && !url.search } catch { return false }
 })
 export const attractionPhotoSchema = z.object({
-  url: fixedUrl('upload.wikimedia.org', '/wikipedia/commons/').refine(value => { try { return /\.(?:jpe?g|png|webp)$/iu.test(new URL(value).pathname) } catch { return false } }),
+  url: z.union([fixedUrl('upload.wikimedia.org', '/wikipedia/commons/'), fixedUrl('thumb.wikimedia.org', '/wikipedia/commons/thumb/')])
+    .refine(value => { try { return /\.(?:jpe?g|png|webp)$/iu.test(new URL(value).pathname) } catch { return false } }),
   pageUrl: fixedUrl('commons.wikimedia.org', '/wiki/File:'),
   author: text(300), license: z.enum(['CC BY 4.0', 'CC BY-SA 4.0', 'CC BY 3.0', 'CC BY-SA 3.0', 'CC0', 'Public domain']),
   licenseUrl: fixedUrl('creativecommons.org', '/'),
@@ -73,7 +75,13 @@ export const attractionSchema = z.object({
 }).strict()
 export const attractionsRequestSchema = z.object({ descriptor: referenceSchema, category: enabledAttractionCategorySchema.optional() }).strict()
 export const attractionPhotoRequestSchema = z.object({ descriptor: referenceSchema, placeId: text(512) }).strict()
-export const attractionPhotoResponseSchema = z.object({ placeId: text(512), photo: attractionPhotoSchema.nullable() }).strict()
+export const photoDiagnosticSchema = z.object({
+  status: z.enum(['available', 'no_reference', 'no_image', 'metadata_unavailable', 'metadata_rejected']),
+  stage: z.enum(['wikipedia', 'wikidata', 'commons']).optional(),
+  upstreamStatus: z.number().int().min(100).max(599).optional(),
+}).strict()
+export type PhotoDiagnostic = z.infer<typeof photoDiagnosticSchema>
+export const attractionPhotoResponseSchema = z.object({ placeId: text(512), photo: attractionPhotoSchema.nullable(), diagnostic: photoDiagnosticSchema.optional() }).strict()
 export const attractionsDataSchema = z.object({
   places: z.array(attractionSchema).max(80),
   unavailable: z.array(attractionCategorySchema).max(7).refine(value => new Set(value).size === value.length),

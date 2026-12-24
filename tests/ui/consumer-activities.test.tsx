@@ -108,3 +108,22 @@ it('gives the photo retry button a visible-text-compatible accessible name and r
   expect(await screen.findByRole('img', { name: 'Fixture Museum' })).toHaveAttribute('src', photo.url)
   expect(photos).toBe(2)
 })
+
+it('exposes safe photo diagnostics and lets visitors retry transient metadata failures', async () => {
+  let calls = 0
+  const data = attractionsFixture(); data.places = [attractionFixture()]
+  const current = { ...photo, url: photo.url.replace('upload.wikimedia.org', 'thumb.wikimedia.org') }
+  server.use(http.post('*/api/attractions', () => HttpResponse.json(data)), http.post('*/api/attractions/photo', async ({ request }) => {
+    const { placeId } = await request.json() as { placeId: string }
+    return HttpResponse.json(++calls === 1 ? { placeId, photo: null, diagnostic: { status: 'metadata_unavailable', stage: 'commons', upstreamStatus: 503 } }
+      : { placeId, photo: current, diagnostic: { status: 'available' } })
+  }))
+  const client = createQueryClient(); clients.push(client)
+  render(<QueryClientProvider client={client}><AttractionsPanel selection={resolvedFixture()} units="imperial" /></QueryClientProvider>)
+  const retry = await screen.findByRole('button', { name: 'Try photo again for Fixture Museum' })
+  const figure = screen.getByText('Photo lookup unavailable').closest('figure')!
+  expect(figure).toHaveAttribute('data-photo-status', 'metadata_unavailable')
+  expect(figure).toHaveAttribute('data-photo-stage', 'commons'); expect(figure).toHaveAttribute('data-photo-http-status', '503')
+  await userEvent.click(retry)
+  expect(await screen.findByRole('img', { name: 'Fixture Museum' })).toHaveAttribute('src', current.url)
+})

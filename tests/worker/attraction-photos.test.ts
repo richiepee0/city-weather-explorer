@@ -1,6 +1,6 @@
 import { describe, expect, it, vi } from 'vitest'
 import { AttractionPhotos } from '../../worker/providers/attraction-photos'
-import { attractionPhotoSchema } from '../../shared/contracts/attractions'
+import { attractionPhotoSchema, sourceCommonsFile } from '../../shared/contracts/attractions'
 import { attractionFixture } from './attractions-fixtures'
 
 const photo = { url: 'https://upload.wikimedia.org/wikipedia/commons/thumb/a/ab/Fixture.jpg/640px-Fixture.jpg',
@@ -14,6 +14,36 @@ describe('bounded exact-venue photo enrichment', () => {
     const data = fileResponse(); data.query.pages[0].imageinfo[0].extmetadata.LicenseUrl.value = 'http://creativecommons.org/licenses/by-sa/4.0'
     const fetcher = vi.fn<typeof fetch>(async () => Response.json(data))
     expect((await new AttractionPhotos(fetcher).enrich([attractionFixture('a', { commonsFile: 'File:Fixture.jpg' })]))[0].photo).toEqual(photo)
+  })
+  it('accepts current Wikimedia thumbnail URLs and follows bounded Commons file redirects', async () => {
+    const current = { ...photo, url: photo.url.replace('upload.wikimedia.org', 'thumb.wikimedia.org') }
+    const data = { query: { normalized: [{ from: 'File:Old_photo.jpg', to: 'File:Old photo.jpg' }],
+      redirects: [{ from: 'File:Old photo.jpg', to: 'File:Fixture.jpg' }], pages: fileResponse({ thumburl: current.url }).query.pages } }
+    const fetcher = vi.fn<typeof fetch>(async () => Response.json(data))
+    const result = await new AttractionPhotos(fetcher).enrich([attractionFixture('a', { commonsFile: 'File:Old_photo.jpg' })])
+    expect(result[0].photo).toEqual(current)
+    expect(sourceCommonsFile(current.url)).toBe('File:Fixture.jpg')
+    expect(new URL(String(fetcher.mock.calls[0][0])).searchParams.get('redirects')).toBe('1')
+    for (const url of ['https://thumb.wikimedia.org.evil.example/wikipedia/commons/thumb/a/a.jpg',
+      'https://thumb.wikimedia.org/wikipedia/en/thumb/a/a.jpg', 'https://thumb.wikimedia.org/wikipedia/commons/a/a.jpg',
+      'https://user@thumb.wikimedia.org/wikipedia/commons/thumb/a/a.jpg', current.url + '?tracking=1']) {
+      expect(attractionPhotoSchema.safeParse({ ...current, url }).success).toBe(false)
+      expect(sourceCommonsFile(url)).toBeUndefined()
+    }
+  })
+  it('distinguishes source absence, rejected rights and transient provider failure without caching an outage', async () => {
+    const report = vi.fn(), place = attractionFixture('a', { commonsFile: 'File:Fixture.jpg' })
+    const fetcher = vi.fn<typeof fetch>().mockResolvedValueOnce(new Response(null, { status: 403 })).mockResolvedValueOnce(Response.json(fileResponse()))
+    const service = new AttractionPhotos(fetcher)
+    await service.enrich([attractionFixture()], undefined, report)
+    expect(report).toHaveBeenLastCalledWith({ status: 'no_reference' }); expect(fetcher).not.toHaveBeenCalled()
+    await service.enrich([place], undefined, report)
+    expect(report).toHaveBeenLastCalledWith({ status: 'metadata_unavailable', stage: 'commons', upstreamStatus: 403 })
+    expect((await service.enrich([place], undefined, report))[0].photo).toEqual(photo)
+    expect(report).toHaveBeenLastCalledWith({ status: 'available' })
+    const rejected = new AttractionPhotos(vi.fn(async () => Response.json(fileResponse({ mime: 'image/svg+xml' }))))
+    await rejected.enrich([place], undefined, report)
+    expect(report).toHaveBeenLastCalledWith({ status: 'metadata_rejected', stage: 'commons' })
   })
   it('keeps usable photos when another entity has a no-value image claim or malformed file metadata', async () => {
     const fetcher = vi.fn<typeof fetch>(async input => new URL(String(input)).hostname === 'www.wikidata.org'
