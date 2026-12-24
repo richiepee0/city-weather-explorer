@@ -6,7 +6,7 @@ export function AttractionPhoto({ place, status, diagnostic }: { place: Attracti
   const [failed, setFailed] = useState(false)
   const photo = failed ? undefined : place.photo
   const kind = place.categories.includes('nails') ? 'Nail salon' : place.categories.includes('spas') ? 'Spa' : place.categories.includes('restaurants') ? 'Restaurant' : place.categories.includes('zoos') ? 'Zoo' : place.categories.includes('museums') ? 'Museum' : place.categories.includes('parks') ? 'Park' : 'Landmark'
-  return <figure className={styles.photo} data-photo-status={failed ? 'image_failed' : diagnostic?.status ?? (photo ? 'available' : undefined)} data-photo-stage={diagnostic?.stage} data-photo-http-status={diagnostic?.upstreamStatus}>
+  return <figure className={styles.photo} data-photo-status={failed ? 'image_failed' : diagnostic?.status ?? (photo ? 'available' : undefined)} data-photo-stage={diagnostic?.stage} data-photo-reason={diagnostic?.reason} data-photo-http-status={diagnostic?.upstreamStatus}>
     {photo ? <><img src={photo.url} alt={place.name} width={640} height={360} loading="lazy" decoding="async" referrerPolicy="no-referrer" onError={() => setFailed(true)} />
       <figcaption><a href={photo.pageUrl} target="_blank" rel="noopener noreferrer">Photo of {place.name}</a> · {photo.author} · <a href={photo.licenseUrl} target="_blank" rel="noopener noreferrer">{photo.license}</a></figcaption></>
       : <div className={styles.photoFallback}><svg viewBox="0 0 160 80" aria-hidden="true" focusable="false">

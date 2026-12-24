@@ -77,6 +77,7 @@ export const attractionsRequestSchema = z.object({ descriptor: referenceSchema, 
 export const attractionPhotoRequestSchema = z.object({ descriptor: referenceSchema, placeId: text(512) }).strict()
 export const photoDiagnosticSchema = z.object({
   status: z.enum(['available', 'no_reference', 'no_image', 'metadata_unavailable', 'metadata_rejected']),
+  reason: z.enum(['timeout', 'network', 'http', 'invalid_response', 'busy', 'deadline', 'cooldown']).optional(),
   stage: z.enum(['wikipedia', 'wikidata', 'commons']).optional(),
   upstreamStatus: z.number().int().min(100).max(599).optional(),
 }).strict()

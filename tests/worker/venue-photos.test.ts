@@ -70,6 +70,14 @@ describe('venue photo details and identity', () => {
     expect(details).toHaveBeenCalledTimes(1); expect(fetcher).toHaveBeenCalledTimes(2)
     await service.lookup(origin, place.id); expect(fetcher).toHaveBeenCalledTimes(2)
   })
+  it('does not spend a Geoapify details request when the discovered venue already has an exact media reference', async () => {
+    const details = vi.fn(async (value: Attraction) => value), media = { enrich: vi.fn(async (values: Attraction[]) => values.map(value => ({ ...value, photo }))) }
+    const service = new VenuePhotos(details, media)
+    service.register([{ ...place, wikidata: 'Q1' }])
+    expect(await service.lookup(origin, place.id)).toMatchObject({ ok: true, result: { photo } })
+    expect(details).not.toHaveBeenCalled()
+    expect(media.enrich.mock.calls[0][0][0].wikidata).toBe('Q1')
+  })
   it('resolves a source-linked Wikipedia redirect to Wikidata then a credited Commons photo', async () => {
     const fetcher = vi.fn(async input => {
       const url = new URL(input)

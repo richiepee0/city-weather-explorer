@@ -37,7 +37,10 @@ export class AttractionPhotos {
   private retryAt = 0
   private readonly fetcher: typeof fetch
   private readonly now: () => number
-  constructor(fetcher: typeof fetch = fetch, now = Date.now) { this.fetcher = fetcher; this.now = now }
+  constructor(fetcher: typeof fetch = fetch, now = Date.now) {
+    // Native Workers fetch rejects a client instance as its receiver.
+    this.fetcher = (input, init) => fetcher(input, init); this.now = now
+  }
   private get<T>(cache: Map<string, Entry<T>>, key: string) {
     const entry = cache.get(key)
     if (entry && entry.until > this.now()) return entry
@@ -49,13 +52,13 @@ export class AttractionPhotos {
     cache.set(key, { value, until: this.now() + (value === null ? 3600000 : 86400000) })
   }
   cooldownSeconds() { return Math.max(0, Math.ceil((this.retryAt - this.now()) / 1000)) }
-  private async request(host: 'www.wikidata.org' | 'commons.wikimedia.org' | 'en.wikipedia.org', params: Record<string, string>, deadline: number, report: (value: PhotoDiagnostic) => void) {
+  private async request(host: 'www.wikidata.org' | 'commons.wikimedia.org' | 'en.wikipedia.org', params: Record<string, string>, deadline: number, report: (value: PhotoDiagnostic) => void, requestLimit: number) {
     const stage = host === 'www.wikidata.org' ? 'wikidata' : host === 'commons.wikimedia.org' ? 'commons' : 'wikipedia'
-    const unavailable = (upstreamStatus?: number) => report({ status: 'metadata_unavailable', stage, ...(upstreamStatus ? { upstreamStatus } : {}) })
-    if (this.now() >= deadline || this.now() < this.retryAt) { unavailable(); return null }
+    const unavailable = (reason: PhotoDiagnostic['reason'], upstreamStatus?: number) => report({ status: 'metadata_unavailable', reason, stage, ...(upstreamStatus ? { upstreamStatus } : {}) })
+    if (this.now() >= deadline || this.now() < this.retryAt) { unavailable(this.now() < this.retryAt ? 'cooldown' : 'deadline'); return null }
     const url = new URL(`https://${host}/w/api.php`)
     for (const [key, value] of Object.entries({ ...params, format: 'json', formatversion: '2', maxlag: '5' })) url.searchParams.set(key, value)
-    const controller = new AbortController(), timeoutMs = Math.min(1800, deadline - this.now())
+    const controller = new AbortController(), timeoutMs = Math.min(requestLimit, deadline - this.now())
     const timer = setTimeout(() => controller.abort(), timeoutMs)
     try {
       const response = await this.fetcher(url, { redirect: 'manual', signal: controller.signal,
@@ -64,15 +67,16 @@ export class AttractionPhotos {
         const raw = response.headers.get('Retry-After'), seconds = raw && /^\d+$/u.test(raw) ? Number(raw) : 60
         this.retryAt = this.now() + Math.min(86400, Math.max(1, seconds)) * 1000
       }
-      if (!response.ok || !/^application\/(?:[\w.+-]+\+)?json(?:;|$)/iu.test(response.headers.get('Content-Type') ?? '')) { unavailable(response.status); return null }
+      if (!response.ok || !/^application\/(?:[\w.+-]+\+)?json(?:;|$)/iu.test(response.headers.get('Content-Type') ?? '')) { unavailable(response.ok ? 'invalid_response' : 'http', response.status); return null }
       const fault = new ApiFault(502, 'PROVIDER_INVALID_RESPONSE', 'Photo metadata unavailable.')
       return await readLimitedJson(response.body, host === 'www.wikidata.org' ? 2 * 1024 * 1024 : 512 * 1024, Math.max(1, deadline - this.now()), fault, fault)
-    } catch { unavailable(); return null } finally { clearTimeout(timer) }
+    } catch (error) { unavailable(controller.signal.aborted ? 'timeout' : error instanceof ApiFault || error instanceof SyntaxError ? 'invalid_response' : 'network'); return null } finally { clearTimeout(timer) }
   }
-  async enrich(places: Attraction[], remainingDeadline = this.now() + 3000, report: (value: PhotoDiagnostic) => void = () => {}): Promise<Attraction[]> {
-    if (places.length > 80 || this.busy || this.now() >= remainingDeadline) { report({ status: 'metadata_unavailable' }); return places }
+  async enrich(places: Attraction[], remainingDeadline = this.now() + 3000, report: (value: PhotoDiagnostic) => void = () => {}, mode: 'batch' | 'card' = 'batch'): Promise<Attraction[]> {
+    if (places.length > 80 || this.busy || this.now() >= remainingDeadline) { report({ status: 'metadata_unavailable', reason: this.busy ? 'busy' : 'deadline' }); return places }
     this.busy = true
-    const deadline = Math.min(remainingDeadline, this.now() + 3000)
+    const card = mode === 'card' && places.length === 1
+    const deadline = Math.min(remainingDeadline, this.now() + (card ? 8000 : 3000)), requestLimit = card ? 3500 : 1800
     let diagnostic: PhotoDiagnostic | undefined
     const note = (value: PhotoDiagnostic) => { diagnostic ??= value }
     try {
@@ -82,13 +86,13 @@ export class AttractionPhotos {
       const absentTitles = titles.filter(title => !this.get(this.wikipedia, title))
       for (let start = 0; start < absentTitles.length && this.now() < deadline; start += 50) {
         const batch = absentTitles.slice(start, start + 50)
-        const raw = await this.request('en.wikipedia.org', { action: 'query', titles: batch.join('|'), prop: 'pageprops', ppprop: 'wikibase_item', redirects: '1' }, deadline, note)
+        const raw = await this.request('en.wikipedia.org', { action: 'query', titles: batch.join('|'), prop: 'pageprops', ppprop: 'wikibase_item', redirects: '1' }, deadline, note, requestLimit)
         const parsed = z.object({ query: z.object({
           normalized: z.array(z.object({ from: z.string(), to: z.string() })).optional(),
           redirects: z.array(z.object({ from: z.string(), to: z.string() })).optional(),
           pages: z.array(z.object({ title: z.string(), pageprops: z.object({ wikibase_item: wikidataIdSchema.optional() }).optional() })),
         }) }).safeParse(raw)
-        if (!parsed.success) { note({ status: 'metadata_unavailable', stage: 'wikipedia' }); break }
+        if (!parsed.success) { note({ status: 'metadata_unavailable', reason: 'invalid_response', stage: 'wikipedia' }); break }
         for (const title of batch) {
           let target = title
           const links = [...(parsed.data.query.normalized ?? []), ...(parsed.data.query.redirects ?? [])]
@@ -103,8 +107,8 @@ export class AttractionPhotos {
       // At most 80 venues: two entity batches and two file batches, no retries.
       for (let start = 0; start < missing.length && this.now() < deadline; start += 50) {
         const batch = missing.slice(start, start + 50)
-        const parsed = entitiesSchema.safeParse(await this.request('www.wikidata.org', { action: 'wbgetentities', ids: batch.join('|'), props: 'claims' }, deadline, note))
-        if (!parsed.success) { note({ status: 'metadata_unavailable', stage: 'wikidata' }); break }
+        const parsed = entitiesSchema.safeParse(await this.request('www.wikidata.org', { action: 'wbgetentities', ids: batch.join('|'), props: 'claims' }, deadline, note, requestLimit))
+        if (!parsed.success) { note({ status: 'metadata_unavailable', reason: 'invalid_response', stage: 'wikidata' }); break }
         for (const id of batch) {
           const entity = entitySchema.safeParse(parsed.data.entities[id])
           const images = (entity.success ? entity.data.claims?.P18 ?? [] : []).flatMap(raw => {
@@ -122,8 +126,8 @@ export class AttractionPhotos {
       for (let start = 0; start < absent.length && this.now() < deadline; start += 50) {
         const batch = absent.slice(start, start + 50)
         const parsed = filesSchema.safeParse(await this.request('commons.wikimedia.org', { action: 'query', titles: batch.join('|'), redirects: '1', prop: 'imageinfo',
-          iiprop: 'url|mime|extmetadata', iiurlwidth: '640', iiextmetadatafilter: 'Artist|LicenseShortName|LicenseUrl|Restrictions' }, deadline, note))
-        if (!parsed.success) { note({ status: 'metadata_unavailable', stage: 'commons' }); break }
+          iiprop: 'url|mime|extmetadata', iiurlwidth: '640', iiextmetadatafilter: 'Artist|LicenseShortName|LicenseUrl|Restrictions|Copyrighted|UsageTerms' }, deadline, note, requestLimit))
+        if (!parsed.success) { note({ status: 'metadata_unavailable', reason: 'invalid_response', stage: 'commons' }); break }
         const pages = parsed.data.query.pages.flatMap(raw => { const page = fileSchema.safeParse(raw); return page.success ? [page.data] : [] })
         for (const file of batch) {
           let target = file
@@ -134,9 +138,13 @@ export class AttractionPhotos {
           if (info && ['image/jpeg', 'image/png', 'image/webp'].includes(info.mime) && !info.extmetadata.Restrictions?.value) {
             const license = info.extmetadata.LicenseShortName?.value as Photo['license']
             const expected = licenseUrls[license], supplied = info.extmetadata.LicenseUrl?.value?.replace(/^http:/u, 'https:').replace(/\/$/u, '')
-            // A recognized licence and its matching URL are both required. Metadata
-            // HTML is reduced to plain text, never inserted as markup.
-            if (expected && supplied === expected.replace(/\/$/u, '')) {
+            // Public-domain dedications need no licence URL. Require both explicit
+            // machine-readable declarations before using the canonical status link.
+            const publicDomain = license === 'Public domain' && !supplied
+              && info.extmetadata.Copyrighted?.value.toLowerCase() === 'false' && info.extmetadata.UsageTerms?.value === 'Public domain'
+            // All other licences require their matching URL. Metadata HTML becomes
+            // plain credit text, never markup.
+            if (expected && (supplied === expected.replace(/\/$/u, '') || publicDomain)) {
               const value = attractionPhotoSchema.safeParse({ url: info.thumburl, pageUrl: info.descriptionurl,
                 author: metadataText(info.extmetadata.Artist?.value ?? ''), license, licenseUrl: expected })
               if (value.success) photo = value.data
