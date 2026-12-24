@@ -8,7 +8,7 @@ import styles from './App.module.css'
 const features = [
   { number: '01', id: 'weather', title: 'Know the weather', description: 'Current conditions and forecasts for the places that matter to you.' },
   { number: '02', id: 'nearby', title: 'Look a little further', description: 'Compare nearby cities and find another destination for your day.' },
-  { number: '03', id: 'explore', title: 'Make a plan', description: 'Find attractions, a place to eat, or a little self-care with the forecast in mind.' },
+  { number: '03', id: 'explore', title: 'Make a plan', description: 'Find attractions and a place to eat with the forecast in mind.' },
 ]
 
 export default function App() {

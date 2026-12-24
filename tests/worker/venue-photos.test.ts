@@ -40,6 +40,11 @@ describe('venue photo details and identity', () => {
     const service = new VenuePhotos(details, media, () => now)
     expect(await service.lookup(origin, place.id)).toMatchObject({ ok: false, status: 400 }); expect(details).not.toHaveBeenCalled()
     service.register([place])
+    service.register([attractionFixture('paused-spa', { categories: ['spas'], sourceCategories: ['service.beauty.spa'] }),
+      attractionFixture('paused-nails', { categories: ['nails'], sourceCategories: ['service.beauty'] })])
+    expect(await service.lookup(origin, 'paused-spa')).toMatchObject({ ok: false, status: 400 })
+    expect(await service.lookup(origin, 'paused-nails')).toMatchObject({ ok: false, status: 400 })
+    expect(details).not.toHaveBeenCalled()
     expect(await service.lookup({ lat: 1, lon: 1 }, place.id)).toMatchObject({ ok: false, status: 400 })
     const results = await Promise.all([service.lookup(origin, place.id), service.lookup(origin, place.id)])
     expect(results).toEqual([{ ok: true, result: { placeId: place.id, photo } }, { ok: true, result: { placeId: place.id, photo } }])

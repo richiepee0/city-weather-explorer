@@ -4,7 +4,7 @@ import { attractionFixture, attractionsFixture } from '../worker/attractions-fix
 import { recommendationWeather } from '../worker/recommendations-fixtures'
 import { resolvedFixture } from '../worker/weather-fixtures'
 
-test('phone visitors browse dining/self-care, receive separately resolved credited photos, and keep local controls stable', async ({ page }, info) => {
+test('phone visitors browse restaurants with resolved credited photos while self-care choices stay paused', async ({ page }, info) => {
   await page.setViewportSize({ width: 390, height: 844 })
   const selection = resolvedFixture(), calls: string[] = [], photos: string[] = []
   const imageUrl = 'https://upload.wikimedia.org/wikipedia/commons/a/ab/Fixture.jpg'
@@ -34,7 +34,9 @@ test('phone visitors browse dining/self-care, receive separately resolved credit
   await expect(page.getByRole('heading', { name: 'Fixture Museum', exact: true })).toBeVisible()
   expect(calls).toEqual(['attractions'])
   const region = page.getByRole('region', { name: 'Places to explore near Newark, NJ', exact: true })
-  for (const [label, category] of [['Restaurants', 'restaurants'], ['Spas', 'spas'], ['Manicure & pedicure', 'nails']]) {
+  await expect(region.getByRole('button', { name: /^Spas/ })).toHaveCount(0)
+  await expect(region.getByRole('button', { name: /^Manicure & pedicure/ })).toHaveCount(0)
+  for (const [label, category] of [['Restaurants', 'restaurants']]) {
     await region.getByRole('button', { name: new RegExp(`^${label}`) }).click()
     await expect(region.getByRole('heading', { name: `Fixture ${category}`, exact: true })).toBeVisible()
     const image = region.getByRole('img', { name: `Fixture ${category}`, exact: true })
@@ -42,11 +44,11 @@ test('phone visitors browse dining/self-care, receive separately resolved credit
     await expect(region.getByText(/Why this fits:/)).toBeVisible()
     await expect(region.getByRole('link', { name: 'CC BY-SA 4.0', exact: true })).toBeVisible()
   }
-  await expect(region.getByText(/Confirm services, appointments and prices/)).toBeVisible()
+  await expect(region.getByText(/Confirm opening hours, reservations/)).toBeVisible()
   await region.getByRole('button', { name: /^Restaurants/ }).click()
   await expect(region.getByRole('heading', { name: 'Fixture restaurants', exact: true })).toBeVisible()
   await page.getByRole('button', { name: '°C', exact: true }).click()
-  expect(calls).toEqual(['attractions', 'restaurants', 'spas', 'nails'])
+  expect(calls).toEqual(['attractions', 'restaurants'])
   expect(photos.filter(id => id === 'restaurants')).toHaveLength(1)
   expect(await page.evaluate(() => document.documentElement.scrollWidth <= document.documentElement.clientWidth)).toBe(true)
   const audit = await new AxeBuilder({ page }).withTags(['wcag2a', 'wcag2aa', 'wcag21a', 'wcag21aa', 'wcag22aa', 'best-practice']).analyze()

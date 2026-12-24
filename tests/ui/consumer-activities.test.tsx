@@ -25,7 +25,7 @@ it('renders a credited, lazy venue image with no referrer and an honest fallback
   expect(screen.queryByRole('img')).not.toBeInTheDocument()
   expect(screen.getByText('Museum illustration')).toBeInTheDocument(); expect(screen.getByText('Venue photo unavailable')).toBeInTheDocument()
 })
-it('loads dining/self-care only on selection, resolves photos separately and reuses category and photo data', async () => {
+it('loads restaurants on selection, reuses photos and keeps paused self-care choices absent', async () => {
   const categories: (string | undefined)[] = [], photos: string[] = []
   server.use(http.post('*/api/attractions', async ({ request }) => {
     const { category } = await request.json() as { category?: 'restaurants' | 'spas' | 'nails' }; categories.push(category)
@@ -40,13 +40,15 @@ it('loads dining/self-care only on selection, resolves photos separately and reu
   const client = createQueryClient(); clients.push(client)
   render(<QueryClientProvider client={client}><AttractionsPanel selection={resolvedFixture()} units="imperial" forecast={recommendationWeather()} /></QueryClientProvider>)
   await screen.findByRole('heading', { name: 'Fixture Museum' }); expect(categories).toEqual([undefined])
-  for (const [label, category] of [['Restaurants', 'restaurants'], ['Spas', 'spas'], ['Manicure & pedicure', 'nails']]) {
+  expect(screen.queryByRole('button', { name: /^Spas/ })).not.toBeInTheDocument()
+  expect(screen.queryByRole('button', { name: /^Manicure & pedicure/ })).not.toBeInTheDocument()
+  for (const [label, category] of [['Restaurants', 'restaurants']]) {
     await userEvent.click(screen.getByRole('button', { name: new RegExp(`^${label}`) }))
     await screen.findByRole('heading', { name: `Fixture ${category}` })
     expect(await screen.findByRole('img', { name: `Fixture ${category}` })).toHaveAttribute('src', photo.url)
   }
   await userEvent.click(screen.getByRole('button', { name: /^Restaurants/ })); await screen.findByRole('heading', { name: 'Fixture restaurants' })
-  expect(categories).toEqual([undefined, 'restaurants', 'spas', 'nails'])
+  expect(categories).toEqual([undefined, 'restaurants'])
   expect(photos.filter(value => value === 'restaurants')).toHaveLength(1)
 })
 it('shows each venue once, explains its weather fit and includes local zoo filters without refetching', async () => {

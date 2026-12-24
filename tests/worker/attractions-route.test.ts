@@ -22,8 +22,10 @@ describe('attraction API boundary', () => {
   it('passes only a validated selected category and protects the photo route with the same verified origin', async () => {
     const descriptor = (await new LocationReferences(testSecret).issue(testOrigin, 'origin')).reference
     const { env, attractions } = fixture()
-    expect((await handleRequest(post({ descriptor, category: 'spas' }), assets, env)).status).toBe(200)
-    expect(attractions).toHaveBeenCalledWith(testOrigin.place.coordinates, 'spas')
+    for (const category of ['spas', 'nails']) expect((await handleRequest(post({ descriptor, category }), assets, env)).status).toBe(400)
+    expect(attractions).not.toHaveBeenCalled()
+    expect((await handleRequest(post({ descriptor, category: 'restaurants' }), assets, env)).status).toBe(200)
+    expect(attractions).toHaveBeenCalledWith(testOrigin.place.coordinates, 'restaurants')
     const attractionPhoto = vi.fn().mockResolvedValue({ ok: true, result: { placeId: 'known-venue', photo: null } })
     env.GEOAPIFY_BUDGET = { getByName: () => ({ search: vi.fn(), reverse: vi.fn(), attractionPhoto }) }
     const response = await handleRequest(post({ descriptor, placeId: 'known-venue' }, {}, '/photo'), assets, env)

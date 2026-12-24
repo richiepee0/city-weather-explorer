@@ -97,6 +97,8 @@ test('attractions and nearby discovery run together through the existing shared 
       for (let i = 1; i < starts.length; i++) assert.ok(starts[i] - starts[i - 1] >= 1000,
         `Worker dispatch gaps: ${JSON.stringify(starts.slice(1).map((time, index) => time - starts[index]))}; calls: ${JSON.stringify(calls)}`)
       assert.equal((await post('attractions', { descriptor: 'invalid' })).status, 400); assert.equal(calls.length, 8)
+      for (const category of ['spas', 'nails']) assert.equal((await post('attractions', { descriptor, category })).status, 400)
+      assert.equal(calls.length, 8)
     })
     await t.test('a failed category leaves available places intact without provider retries', async () => {
       failParks = true
