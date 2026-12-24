@@ -28,7 +28,6 @@ export function useAttractions(selection: LocationResolveResponse, category?: At
   useEffect(() => () => {
     if (selection.location.kind === 'device') {
       client.removeQueries({ queryKey: ['attractions', identity] })
-      client.removeQueries({ queryKey: ['venue-photo', identity] })
     }
   }, [client, identity, selection.location.kind])
   return { ...query, selection: query.data?.selection ?? selection, limited, refresh: () => { if (!limited && !query.isFetching) void query.refetch({ cancelRefetch: false }) } }

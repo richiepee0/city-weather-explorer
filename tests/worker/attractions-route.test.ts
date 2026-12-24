@@ -19,27 +19,22 @@ function fixture() {
   return { env, attractions }
 }
 describe('attraction API boundary', () => {
-  it('passes only a validated selected category and protects the photo route with the same verified origin', async () => {
+  it('passes only a validated selected category', async () => {
     const descriptor = (await new LocationReferences(testSecret).issue(testOrigin, 'origin')).reference
     const { env, attractions } = fixture()
     for (const category of ['spas', 'nails']) expect((await handleRequest(post({ descriptor, category }), assets, env)).status).toBe(400)
     expect(attractions).not.toHaveBeenCalled()
     expect((await handleRequest(post({ descriptor, category: 'restaurants' }), assets, env)).status).toBe(200)
     expect(attractions).toHaveBeenCalledWith(testOrigin.place.coordinates, 'restaurants')
-    const attractionPhoto = vi.fn().mockResolvedValue({ ok: true, result: { placeId: 'known-venue', photo: null } })
-    env.GEOAPIFY_BUDGET = { getByName: () => ({ search: vi.fn(), reverse: vi.fn(), attractionPhoto }) }
-    const response = await handleRequest(post({ descriptor, placeId: 'known-venue' }, {}, '/photo'), assets, env)
-    expect(response.status).toBe(200); expect(await response.json()).toEqual({ placeId: 'known-venue', photo: null })
-    expect(response.headers.get('Cache-Control')).toBe('no-store')
-    expect(attractionPhoto).toHaveBeenCalledWith(testOrigin.place.coordinates, 'known-venue')
-    attractionPhoto.mockClear()
-    for (const request of [post({ descriptor: 'invalid', placeId: 'known-venue' }, {}, '/photo'),
-      post({ descriptor, placeId: 'known-venue', url: 'https://example.org' }, {}, '/photo'),
-      post({ descriptor, placeId: 'known-venue' }, { Origin: 'https://other.test' }, '/photo'),
-      post({ descriptor, placeId: 'known-venue' }, {}, '/photo?location=x')]) {
-      expect((await handleRequest(request, assets, env)).status).toBeGreaterThanOrEqual(400)
+  })
+  it('returns JSON 404 for the retired photo route without calling a provider or reading an origin', async () => {
+    const { env, attractions } = fixture()
+    for (const method of ['GET', 'POST', 'HEAD']) {
+      const response = await handleRequest(new Request('https://example.test/api/attractions/photo', { method }), assets, env)
+      expect(response.status).toBe(404); expect(response.headers.get('Cache-Control')).toBe('no-store')
+      if (method !== 'HEAD') expect(await response.json()).toMatchObject({ error: { code: 'NOT_FOUND' } })
     }
-    expect(attractionPhoto).not.toHaveBeenCalled()
+    expect(attractions).not.toHaveBeenCalled()
   })
   it('uses the verified origin and returns a validated no-store result with attribution', async () => {
     const descriptor = (await new LocationReferences(testSecret).issue(testOrigin, 'origin')).reference

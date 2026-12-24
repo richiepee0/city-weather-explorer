@@ -7,7 +7,6 @@ import { useAttractions } from './useAttractions'
 import { attractionLinks } from './links'
 import type { WeatherResponse } from '../../../shared/contracts/weather'
 import { attractionExplanation, attractionSetting, orderAttractions, recommendationForecast } from '../../../shared/recommendations'
-import { VenuePhoto } from './VenuePhoto'
 import { ForecastSuggestions } from './ForecastSuggestions'
 import { useForecastTime } from './useForecastTime'
 import styles from './AttractionsPanel.module.css'
@@ -61,7 +60,7 @@ export function AttractionsPanel({ selection, units, forecast, forecastFailed, f
     </div>
     {displayed.length > 0 && <ul className={styles.grid}>{displayed.slice(0, limit).map(place => {
       const links = attractionLinks(place)
-      return <li className={styles.card} key={place.id}><VenuePhoto place={place} selection={query.selection} retrievedAt={data!.meta.retrievedAt} /><p className={styles.category}>{place.categories.map(value => attractionCategoryLabels[value]).join(' · ')}</p>
+      return <li className={styles.card} key={place.id}><p className={styles.category}>{place.categories.map(value => attractionCategoryLabels[value]).join(' · ')}</p>
         {suggested && <p className={styles.setting}>{attractionSetting(place) === preference ? `Good weather fit · ${preference === 'indoor' ? 'Possible indoor visit' : 'Usually outdoors'}`
           : attractionSetting(place) === 'unknown' ? 'Weather fit unconfirmed' : `${attractionSetting(place) === 'indoor' ? 'Indoor' : 'Outdoor'} visit`}</p>}
         <h3>{place.name}</h3><p className={styles.reason}>{attractionExplanation(place, outlook, units)}</p><p>{distanceLabel(place.distanceMeters, units)} straight-line</p>
@@ -74,6 +73,6 @@ export function AttractionsPanel({ selection, units, forecast, forecastFailed, f
     })}</ul>}
     {filtered.length > limit && <button type="button" className={styles.more} onClick={() => setLimit(value => value + 6)}>Show more places ({filtered.length - limit} remaining)</button>}
     {data && <p className={styles.note}>Retrieved <time dateTime={data.meta.retrievedAt}>{clock.format(new Date(data.meta.retrievedAt))}</time>. Showing a bounded set of provider results; additional places may be missing.</p>}
-    <p className={styles.note}>Place information by <a href="https://www.geoapify.com/" target="_blank" rel="noreferrer">Geoapify</a> · <a href="https://www.openstreetmap.org/copyright" target="_blank" rel="noreferrer">© OpenStreetMap contributors</a>. Photos load from Wikimedia when available; credits appear with each photo. Illustrations are labelled. Maps and website links open another site.</p>
+    <p className={styles.note}>Place information by <a href="https://www.geoapify.com/" target="_blank" rel="noreferrer">Geoapify</a> · <a href="https://www.openstreetmap.org/copyright" target="_blank" rel="noreferrer">© OpenStreetMap contributors</a>. Maps and website links open another site.</p>
   </section>
 }

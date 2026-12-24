@@ -4,9 +4,7 @@ import { attractionFixture } from './attractions-fixtures'
 
 describe('deterministic venue identity', () => {
   it('settles exact-identity metadata ties without depending on response order', () => {
-    const photo = { url: 'https://upload.wikimedia.org/wikipedia/commons/a/ab/Fixture.jpg', pageUrl: 'https://commons.wikimedia.org/wiki/File:Fixture.jpg',
-      author: 'Author A', license: 'CC BY-SA 4.0' as const, licenseUrl: 'https://creativecommons.org/licenses/by-sa/4.0/' }
-    const a = attractionFixture('a', { photo }), b = attractionFixture('a', { photo: { ...photo, author: 'Author B' } })
+    const a = attractionFixture('a', { address: 'Address A' }), b = attractionFixture('a', { address: 'Address B' })
     expect(uniqueAttractions([a, b])).toEqual(uniqueAttractions([b, a]))
   })
   it('reconciles the two observed Liberty State Park Interpretive Center map points with differing formatted addresses', () => {

@@ -1,6 +1,6 @@
 import { z } from 'zod'
 import { coordinatesSchema, stateCodeSchema } from '../../shared/contracts/location'
-import { ATTRACTION_RADIUS_METERS, attractionCategorySchema, attractionSchema, sourceCommonsFile, sourceWikipedia, wikidataIdSchema, safeWebsite, type Attraction, type AttractionCategory } from '../../shared/contracts/attractions'
+import { ATTRACTION_RADIUS_METERS, attractionCategorySchema, attractionSchema, wikidataIdSchema, safeWebsite, type Attraction, type AttractionCategory } from '../../shared/contracts/attractions'
 import { distanceMeters } from '../../shared/distance'
 import { ApiFault, readLimitedJson } from '../http'
 
@@ -22,14 +22,12 @@ export function categoriesFor(value: z.infer<typeof attractionFeatureSchema>['pr
   const nails = raw.success && typeof raw.data.raw?.beauty === 'string' && /^(?:nails|manicure|pedicure)$/u.test(raw.data.raw.beauty)
   return groups.filter(group => group !== 'nails' || nails || /\b(?:nails?|manicures?|pedicures?)\b/iu.test(value.name))
 }
-export function mediaReferences(value: z.infer<typeof attractionFeatureSchema>['properties']) {
+function wikidataReference(value: z.infer<typeof attractionFeatureSchema>['properties']) {
   const source = z.object({ raw: z.record(z.string(), z.unknown()).optional() }).safeParse(value.datasource)
   const raw = source.success ? source.data.raw : undefined
   const media = z.record(z.string(), z.unknown()).safeParse(value.wiki_and_media)
   const wikidata = [media.success ? media.data.wikidata : undefined, raw?.wikidata].map(value => wikidataIdSchema.safeParse(value)).find(value => value.success)
-  const wikipedia = [media.success ? media.data.wikipedia : undefined, raw?.wikipedia].map(sourceWikipedia).find(Boolean)
-  const commonsFile = [media.success ? media.data.wikimedia_commons : undefined, media.success ? media.data.image : undefined, raw?.wikimedia_commons, raw?.image].map(sourceCommonsFile).find(Boolean)
-  return { ...(wikidata?.success ? { wikidata: wikidata.data } : {}), ...(wikipedia ? { wikipedia } : {}), ...(commonsFile ? { commonsFile } : {}) }
+  return wikidata?.success ? { wikidata: wikidata.data } : {}
 }
 function optionalText(value: unknown, max: number) {
   return typeof value === 'string' && value.trim().length > 0 && value.trim().length <= max
@@ -78,7 +76,7 @@ export async function loadAttractionCategory(apiKey: string, origin: { lat: numb
       const source = z.object({ raw: z.record(z.string(), z.unknown()).optional() }).safeParse(value.datasource)
       const rawWebsite = source.success ? source.data.raw : undefined
       const parsed = attractionSchema.safeParse({ id: value.place_id, name: value.name, countryCode: 'us', state: value.state_code.toUpperCase(),
-        ...mediaReferences(value),
+        ...wikidataReference(value),
         coordinates: coordinates.data, distanceMeters: meters, categories, sourceCategories: value.categories, address,
         website: safeWebsite(value.website) ?? safeWebsite(rawWebsite?.website) ?? safeWebsite(rawWebsite?.['contact:website']) })
       if (!parsed.success) { partial = true; continue }
