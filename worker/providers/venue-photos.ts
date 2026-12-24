@@ -42,12 +42,13 @@ export class VenuePhotos {
           const cooldown = this.media.cooldownSeconds?.() ?? 0
           if (cooldown && !entry.place.photo) throw new ApiFault(429, 'RATE_LIMITED', 'Photo lookup is temporarily limited.', cooldown)
           const previous = this.detailCache.get(identity)
-          const details = entry.place.photo ? entry.place : previous && previous.until > this.now() ? previous.place : await this.details(entry.place)
+          const linked = entry.place.photo || entry.place.wikidata || entry.place.wikipedia || entry.place.commonsFile
+          const details = previous && previous.until > this.now() ? previous.place : linked ? entry.place : await this.details(entry.place)
           this.detailCache.delete(identity)
           if (this.detailCache.size >= 256) this.detailCache.delete(this.detailCache.keys().next().value!)
           this.detailCache.set(identity, { place: { ...details, distanceMeters: 0 }, until: this.now() + 3600000 })
           let diagnostic: PhotoDiagnostic | undefined
-          const enriched = (await this.media.enrich([details], undefined, value => { diagnostic = value }))[0]
+          const enriched = (await this.media.enrich([details], this.now() + 8000, value => { diagnostic = value }, 'card'))[0]
           const result: Result = { placeId, photo: enriched.photo ?? null, ...(diagnostic ? { diagnostic } : {}) }
           if (diagnostic?.status !== 'metadata_unavailable') {
             this.cache.delete(identity)

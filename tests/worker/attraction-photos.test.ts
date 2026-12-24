@@ -38,12 +38,28 @@ describe('bounded exact-venue photo enrichment', () => {
     await service.enrich([attractionFixture()], undefined, report)
     expect(report).toHaveBeenLastCalledWith({ status: 'no_reference' }); expect(fetcher).not.toHaveBeenCalled()
     await service.enrich([place], undefined, report)
-    expect(report).toHaveBeenLastCalledWith({ status: 'metadata_unavailable', stage: 'commons', upstreamStatus: 403 })
+    expect(report).toHaveBeenLastCalledWith({ status: 'metadata_unavailable', reason: 'http', stage: 'commons', upstreamStatus: 403 })
     expect((await service.enrich([place], undefined, report))[0].photo).toEqual(photo)
     expect(report).toHaveBeenLastCalledWith({ status: 'available' })
     const rejected = new AttractionPhotos(vi.fn(async () => Response.json(fileResponse({ mime: 'image/svg+xml' }))))
     await rejected.enrich([place], undefined, report)
     expect(report).toHaveBeenLastCalledWith({ status: 'metadata_rejected', stage: 'commons' })
+  })
+  it('allows a bounded cold card lookup longer than the opportunistic batch timeout', async () => {
+    const fetcher = vi.fn<typeof fetch>((_input, init) => new Promise((resolve, reject) => {
+      const timer = setTimeout(() => resolve(Response.json(fileResponse())), 2000)
+      init?.signal?.addEventListener('abort', () => { clearTimeout(timer); reject(new DOMException('Aborted', 'AbortError')) }, { once: true })
+    }))
+    const service = new AttractionPhotos(fetcher), report = vi.fn()
+    const result = await service.enrich([attractionFixture('a', { commonsFile: 'File:Fixture.jpg' })], Date.now() + 8000, report, 'card')
+    expect(result[0].photo).toEqual(photo); expect(report).toHaveBeenCalledWith({ status: 'available' })
+    expect(fetcher).toHaveBeenCalledTimes(1)
+  })
+  it('reports a network failure without exposing upstream exception text', async () => {
+    const report = vi.fn(), fetcher = vi.fn<typeof fetch>(async () => { throw new Error('secret upstream details') })
+    await new AttractionPhotos(fetcher).enrich([attractionFixture('a', { wikidata: 'Q1' })], undefined, report)
+    expect(report).toHaveBeenCalledWith({ status: 'metadata_unavailable', stage: 'wikidata', reason: 'network' })
+    expect(JSON.stringify(report.mock.calls)).not.toContain('secret')
   })
   it('keeps usable photos when another entity has a no-value image claim or malformed file metadata', async () => {
     const fetcher = vi.fn<typeof fetch>(async input => new URL(String(input)).hostname === 'www.wikidata.org'
