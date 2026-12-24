@@ -1,6 +1,6 @@
 import { describe, expect, it, vi } from 'vitest'
 import { AttractionPhotos } from '../../worker/providers/attraction-photos'
-import { attractionPhotoSchema } from '../../shared/contracts/attractions'
+import { attractionPhotoSchema, sourceCommonsFile } from '../../shared/contracts/attractions'
 import { attractionFixture } from './attractions-fixtures'
 
 const photo = { url: 'https://upload.wikimedia.org/wikipedia/commons/thumb/a/ab/Fixture.jpg/640px-Fixture.jpg',
@@ -22,11 +22,13 @@ describe('bounded exact-venue photo enrichment', () => {
     const fetcher = vi.fn<typeof fetch>(async () => Response.json(data))
     const result = await new AttractionPhotos(fetcher).enrich([attractionFixture('a', { commonsFile: 'File:Old_photo.jpg' })])
     expect(result[0].photo).toEqual(current)
+    expect(sourceCommonsFile(current.url)).toBe('File:Fixture.jpg')
     expect(new URL(String(fetcher.mock.calls[0][0])).searchParams.get('redirects')).toBe('1')
     for (const url of ['https://thumb.wikimedia.org.evil.example/wikipedia/commons/thumb/a/a.jpg',
       'https://thumb.wikimedia.org/wikipedia/en/thumb/a/a.jpg', 'https://thumb.wikimedia.org/wikipedia/commons/a/a.jpg',
       'https://user@thumb.wikimedia.org/wikipedia/commons/thumb/a/a.jpg', current.url + '?tracking=1']) {
       expect(attractionPhotoSchema.safeParse({ ...current, url }).success).toBe(false)
+      expect(sourceCommonsFile(url)).toBeUndefined()
     }
   })
   it('distinguishes source absence, rejected rights and transient provider failure without caching an outage', async () => {

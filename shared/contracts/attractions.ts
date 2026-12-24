@@ -32,7 +32,8 @@ export function sourceCommonsFile(value: unknown): string | undefined {
     if (url.protocol !== 'https:' || url.port || url.username || url.password || url.search || url.hash) return undefined
     let file: string | undefined
     if (url.hostname === 'commons.wikimedia.org' && url.pathname.startsWith('/wiki/File:')) file = decodeURIComponent(url.pathname.slice('/wiki/'.length))
-    if (url.hostname === 'upload.wikimedia.org' && url.pathname.startsWith('/wikipedia/commons/')) {
+    if ((url.hostname === 'upload.wikimedia.org' && url.pathname.startsWith('/wikipedia/commons/'))
+      || (url.hostname === 'thumb.wikimedia.org' && url.pathname.startsWith('/wikipedia/commons/thumb/'))) {
       const parts = url.pathname.split('/')
       file = `File:${decodeURIComponent(parts[url.pathname.startsWith('/wikipedia/commons/thumb/') ? parts.length - 2 : parts.length - 1])}`
     }
