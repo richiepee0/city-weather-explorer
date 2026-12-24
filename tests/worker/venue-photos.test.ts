@@ -59,6 +59,7 @@ describe('venue photo details and identity', () => {
     let now = 1000
     const fetcher = vi.fn<typeof fetch>().mockResolvedValueOnce(new Response(null, { status: 429, headers: { 'Retry-After': '60' } }))
       .mockResolvedValueOnce(Response.json({ query: { pages: [] } }))
+      .mockResolvedValueOnce(Response.json({ query: { pages: [] } }))
     const details = vi.fn(async (value: Attraction) => ({ ...value, commonsFile: 'File:Fixture.jpg' }))
     const service = new VenuePhotos(details, new AttractionPhotos(fetcher, () => now), () => now)
     service.register([place, { ...place, id: 'second-venue' }])
@@ -67,8 +68,8 @@ describe('venue photo details and identity', () => {
     expect(details).toHaveBeenCalledTimes(1)
     now += 61000
     expect(await service.lookup(origin, place.id)).toMatchObject({ ok: true, result: { photo: null, diagnostic: { status: 'no_image' } } })
-    expect(details).toHaveBeenCalledTimes(1); expect(fetcher).toHaveBeenCalledTimes(2)
-    await service.lookup(origin, place.id); expect(fetcher).toHaveBeenCalledTimes(2)
+    expect(details).toHaveBeenCalledTimes(1); expect(fetcher).toHaveBeenCalledTimes(3)
+    await service.lookup(origin, place.id); expect(fetcher).toHaveBeenCalledTimes(3)
   })
   it('does not spend a Geoapify details request when the discovered venue already has an exact media reference', async () => {
     const details = vi.fn(async (value: Attraction) => value), media = { enrich: vi.fn(async (values: Attraction[]) => values.map(value => ({ ...value, photo }))) }

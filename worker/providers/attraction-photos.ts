@@ -1,6 +1,7 @@
 import { z } from 'zod'
-import { attractionPhotoSchema, commonsFileSchema, wikidataIdSchema, type Attraction, type PhotoDiagnostic } from '../../shared/contracts/attractions'
+import { attractionPhotoSchema, commonsFileSchema, sourceCommonsFile, wikipediaTitleSchema, wikidataIdSchema, type Attraction, type PhotoDiagnostic } from '../../shared/contracts/attractions'
 import { compareText } from '../../shared/attraction-identity'
+import { distanceMeters } from '../../shared/distance'
 import { ApiFault, readLimitedJson } from '../http'
 
 type Photo = z.infer<typeof attractionPhotoSchema>
@@ -10,6 +11,7 @@ const licenseUrls: Record<Photo['license'], string> = {
   'CC BY 3.0': 'https://creativecommons.org/licenses/by/3.0/', 'CC BY-SA 3.0': 'https://creativecommons.org/licenses/by-sa/3.0/',
   CC0: 'https://creativecommons.org/publicdomain/zero/1.0/', 'Public domain': 'https://creativecommons.org/publicdomain/mark/1.0/',
 }
+type ArticleFile = { file: string; shared: string }
 const metadataText = (value: string) => value.replace(/<[^>]*>/gu, '').replace(/&amp;/gu, '&').replace(/&quot;/gu, '"')
   .replace(/&#39;|&apos;/gu, "'").replace(/&nbsp;/gu, ' ').replace(/&#(x[\da-f]+|\d+);/giu, (_match, digits: string) => {
     const code = digits.toLowerCase().startsWith('x') ? parseInt(digits.slice(1), 16) : Number(digits)
@@ -33,6 +35,7 @@ export class AttractionPhotos {
   private readonly entities = new Map<string, Entry<string | null>>()
   private readonly files = new Map<string, Entry<Photo | null>>()
   private readonly wikipedia = new Map<string, Entry<string | null>>()
+  private readonly articles = new Map<string, Entry<ArticleFile | null>>()
   private busy = false
   private retryAt = 0
   private readonly fetcher: typeof fetch
@@ -72,13 +75,42 @@ export class AttractionPhotos {
       return await readLimitedJson(response.body, host === 'www.wikidata.org' ? 2 * 1024 * 1024 : 512 * 1024, Math.max(1, deadline - this.now()), fault, fault)
     } catch (error) { unavailable(controller.signal.aborted ? 'timeout' : error instanceof ApiFault || error instanceof SyntaxError ? 'invalid_response' : 'network'); return null } finally { clearTimeout(timer) }
   }
+  private async verifiedArticleFile(place: Attraction, deadline: number, report: (value: PhotoDiagnostic) => void, requestLimit: number) {
+    const title = wikipediaTitleSchema.safeParse(place.name)
+    if (!title.success) return null
+    const key = JSON.stringify([title.data, place.state, place.coordinates.lat, place.coordinates.lon])
+    const cached = this.get(this.articles, key)
+    if (cached) return cached.value
+    // Exact article lookup only. Public venue coordinates stay local and must
+    // corroborate the article before any Commons file is accepted.
+    const raw = await this.request('en.wikipedia.org', { action: 'query', titles: title.data, redirects: '1',
+      prop: 'coordinates|pageimages', coprimary: 'primary', colimit: '1', piprop: 'name|thumbnail', pilicense: 'free', pithumbsize: '640' }, deadline, report, requestLimit)
+    const parsed = z.object({ query: z.object({ normalized: titleLinksSchema, redirects: titleLinksSchema,
+      pages: z.array(z.object({ title: z.string(), pageimage: z.string().optional(), thumbnail: z.object({ source: z.string() }).optional(),
+        coordinates: z.array(z.object({ lat: z.number().min(-90).max(90), lon: z.number().min(-180).max(180), globe: z.literal('earth') })).max(1).optional() })).max(1),
+    }) }).safeParse(raw)
+    if (!parsed.success) { report({ status: 'metadata_unavailable', reason: 'invalid_response', stage: 'wikipedia' }); return null }
+    let target = title.data
+    const links = [...(parsed.data.query.normalized ?? []), ...(parsed.data.query.redirects ?? [])]
+    for (let step = 0; step < 5; step++) { const link = links.find(link => link.from === target); if (!link) break; target = link.to }
+    const page = parsed.data.query.pages.find(page => page.title === target), point = page?.coordinates?.[0]
+    const named = commonsFileSchema.safeParse(page?.pageimage ? `File:${page.pageimage}` : undefined)
+    const shared = sourceCommonsFile(page?.thumbnail?.source)
+    // The thumbnail must identify the same file in Commons, excluding local
+    // Wikipedia/fair-use images and same-name images from other repositories.
+    const verified = named.success && shared && point && distanceMeters(place.coordinates, point) <= 150 ? { file: named.data, shared } : null
+    this.put(this.articles, key, verified)
+    return verified
+  }
   async enrich(places: Attraction[], remainingDeadline = this.now() + 3000, report: (value: PhotoDiagnostic) => void = () => {}, mode: 'batch' | 'card' = 'batch'): Promise<Attraction[]> {
     if (places.length > 80 || this.busy || this.now() >= remainingDeadline) { report({ status: 'metadata_unavailable', reason: this.busy ? 'busy' : 'deadline' }); return places }
     this.busy = true
     const card = mode === 'card' && places.length === 1
     const deadline = Math.min(remainingDeadline, this.now() + (card ? 8000 : 3000)), requestLimit = card ? 3500 : 1800
     let diagnostic: PhotoDiagnostic | undefined
-    const note = (value: PhotoDiagnostic) => { diagnostic ??= value }
+    const note = (value: PhotoDiagnostic) => {
+      if (!diagnostic || (value.status === 'metadata_unavailable' && diagnostic.status !== 'metadata_unavailable')) diagnostic = value
+    }
     try {
       // Resolve an exact, source-linked English Wikipedia article to its entity.
       // This follows page normalization/redirect metadata, never a name search.
@@ -122,36 +154,52 @@ export class AttractionPhotos {
       }
       const fileFor = (place: Attraction) => place.commonsFile ?? (place.wikidata ? this.get(this.entities, place.wikidata)?.value : null)
       const files = [...new Set(places.flatMap(place => fileFor(place) ? [fileFor(place)!] : []))].sort(compareText)
-      const absent = files.filter(file => !this.get(this.files, file))
-      for (let start = 0; start < absent.length && this.now() < deadline; start += 50) {
-        const batch = absent.slice(start, start + 50)
-        const parsed = filesSchema.safeParse(await this.request('commons.wikimedia.org', { action: 'query', titles: batch.join('|'), redirects: '1', prop: 'imageinfo',
-          iiprop: 'url|mime|extmetadata', iiurlwidth: '640', iiextmetadatafilter: 'Artist|LicenseShortName|LicenseUrl|Restrictions|Copyrighted|UsageTerms' }, deadline, note, requestLimit))
-        if (!parsed.success) { note({ status: 'metadata_unavailable', reason: 'invalid_response', stage: 'commons' }); break }
-        const pages = parsed.data.query.pages.flatMap(raw => { const page = fileSchema.safeParse(raw); return page.success ? [page.data] : [] })
-        for (const file of batch) {
-          let target = file
-          const links = [...(parsed.data.query.normalized ?? []), ...(parsed.data.query.redirects ?? [])]
-          for (let step = 0; step < 5; step++) { const link = links.find(link => link.from === target); if (!link) break; target = link.to }
-          const page = pages.find(page => page.title.replace(/_/gu, ' ') === target.replace(/_/gu, ' ')), info = page?.imageinfo?.[0]
-          let photo: Photo | null = null
-          if (info && ['image/jpeg', 'image/png', 'image/webp'].includes(info.mime) && !info.extmetadata.Restrictions?.value) {
-            const license = info.extmetadata.LicenseShortName?.value as Photo['license']
-            const expected = licenseUrls[license], supplied = info.extmetadata.LicenseUrl?.value?.replace(/^http:/u, 'https:').replace(/\/$/u, '')
-            // Public-domain dedications need no licence URL. Require both explicit
-            // machine-readable declarations before using the canonical status link.
-            const publicDomain = license === 'Public domain' && !supplied
-              && info.extmetadata.Copyrighted?.value.toLowerCase() === 'false' && info.extmetadata.UsageTerms?.value === 'Public domain'
-            // All other licences require their matching URL. Metadata HTML becomes
-            // plain credit text, never markup.
-            if (expected && (supplied === expected.replace(/\/$/u, '') || publicDomain)) {
-              const value = attractionPhotoSchema.safeParse({ url: info.thumburl, pageUrl: info.descriptionurl,
-                author: metadataText(info.extmetadata.Artist?.value ?? ''), license, licenseUrl: expected })
-              if (value.success) photo = value.data
+      const loadFiles = async (files: string[]) => {
+        const absent = files.filter(file => !this.get(this.files, file))
+        for (let start = 0; start < absent.length && this.now() < deadline; start += 50) {
+          const batch = absent.slice(start, start + 50)
+          const parsed = filesSchema.safeParse(await this.request('commons.wikimedia.org', { action: 'query', titles: batch.join('|'), redirects: '1', prop: 'imageinfo',
+            iiprop: 'url|mime|extmetadata', iiurlwidth: '640', iiextmetadatafilter: 'Artist|LicenseShortName|LicenseUrl|Restrictions|Copyrighted|UsageTerms' }, deadline, note, requestLimit))
+          if (!parsed.success) { note({ status: 'metadata_unavailable', reason: 'invalid_response', stage: 'commons' }); break }
+          const pages = parsed.data.query.pages.flatMap(raw => { const page = fileSchema.safeParse(raw); return page.success ? [page.data] : [] })
+          for (const file of batch) {
+            let target = file
+            const links = [...(parsed.data.query.normalized ?? []), ...(parsed.data.query.redirects ?? [])]
+            for (let step = 0; step < 5; step++) { const link = links.find(link => link.from === target); if (!link) break; target = link.to }
+            const page = pages.find(page => page.title.replace(/_/gu, ' ') === target.replace(/_/gu, ' ')), info = page?.imageinfo?.[0]
+            let photo: Photo | null = null
+            if (info && ['image/jpeg', 'image/png', 'image/webp'].includes(info.mime) && !info.extmetadata.Restrictions?.value) {
+              const license = info.extmetadata.LicenseShortName?.value as Photo['license']
+              const expected = licenseUrls[license], supplied = info.extmetadata.LicenseUrl?.value?.replace(/^http:/u, 'https:').replace(/\/$/u, '')
+              // Public-domain dedications need no licence URL. Require both explicit
+              // machine-readable declarations before using the canonical status link.
+              const publicDomain = license === 'Public domain' && !supplied
+                && info.extmetadata.Copyrighted?.value.toLowerCase() === 'false' && info.extmetadata.UsageTerms?.value === 'Public domain'
+              // All other licences require their matching URL. Metadata HTML becomes
+              // plain credit text, never markup.
+              if (expected && (supplied === expected.replace(/\/$/u, '') || publicDomain)) {
+                const value = attractionPhotoSchema.safeParse({ url: info.thumburl, pageUrl: info.descriptionurl,
+                  author: metadataText(info.extmetadata.Artist?.value ?? ''), license, licenseUrl: expected })
+                if (value.success) photo = value.data
+              }
             }
+            if (info && !photo) note({ status: 'metadata_rejected', stage: 'commons' })
+            this.put(this.files, file, photo)
           }
-          if (info && !photo) note({ status: 'metadata_rejected', stage: 'commons' })
-          this.put(this.files, file, photo)
+        }
+      }
+      await loadFiles(files)
+      const existing = card ? fileFor(places[0]) : null
+      if (card && !places[0].photo && !(existing && this.get(this.files, existing)?.value)
+        && diagnostic?.status !== 'metadata_unavailable' && this.now() < deadline && !this.cooldownSeconds()) {
+        const article = await this.verifiedArticleFile(places[0], deadline, note, requestLimit)
+        if (article) {
+          await loadFiles([article.file])
+          const photo = this.get(this.files, article.file)?.value, resolved = sourceCommonsFile(photo?.url)
+          // File aliases are legitimate only when Commons resolves the requested
+          // article image to the exact file identified by its shared thumbnail.
+          if (photo && resolved?.replace(/_/gu, ' ') === article.shared.replace(/_/gu, ' ')) places = [{ ...places[0], commonsFile: article.file }]
+          else if (photo) note({ status: 'metadata_rejected', stage: 'commons' })
         }
       }
       const enriched = places.map(place => {

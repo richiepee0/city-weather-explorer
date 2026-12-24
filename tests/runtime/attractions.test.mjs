@@ -8,7 +8,7 @@ import { providerPlace, testApiKey, testSecret } from '../worker/location-fixtur
 
 test('attractions and nearby discovery run together through the existing shared RPC budget', async t => {
   const calls = [], starts = []
-  let failParks = false, throttle = false, includePhoto = false, detailsOnly = false
+  let failParks = false, throttle = false, includePhoto = false, detailsOnly = false, articleOnly = false, articleQueries = 0
   const mediaCalls = []
   const application = readFileSync('.cloudflare/output/v1/workers/default/bundle/index.js', 'utf8')
   const persistence = mkdtempSync(join(tmpdir(), 'attractions-budget-'))
@@ -19,6 +19,12 @@ test('attractions and nearby discovery run together through the existing shared 
     const url = new URL(request.url)
     if (url.hostname === 'en.wikipedia.org') {
       mediaCalls.push(url.hostname); assert.equal(url.searchParams.get('titles'), 'Fixture Museum')
+      if (url.searchParams.get('prop') === 'coordinates|pageimages') {
+        articleQueries++; assert.equal(url.searchParams.get('pilicense'), 'free')
+        return Response.json({ query: { pages: [{ title: 'Fixture Museum', pageimage: 'ArticleFixture.jpg',
+          thumbnail: { source: 'https://thumb.wikimedia.org/wikipedia/commons/thumb/a/ab/ArticleFixture.jpg/640px-ArticleFixture.jpg' },
+          coordinates: [{ lat: 40.74, lon: -74.17, globe: 'earth' }] }] } })
+      }
       return Response.json({ query: { pages: [{ title: 'Fixture Museum', pageprops: { wikibase_item: 'Q1' } }] } })
     }
     if (url.hostname === 'www.wikidata.org') {
@@ -26,9 +32,10 @@ test('attractions and nearby discovery run together through the existing shared 
       return Response.json({ entities: { Q1: { claims: { P18: [{ mainsnak: { datavalue: { value: 'Fixture.jpg', type: 'string' } } }] } } } })
     }
     if (url.hostname === 'commons.wikimedia.org') {
-      mediaCalls.push(url.hostname); assert.equal(url.searchParams.get('titles'), 'File:Fixture.jpg')
-      return Response.json({ query: { pages: [{ title: 'File:Fixture.jpg', imageinfo: [{ thumburl: 'https://thumb.wikimedia.org/wikipedia/commons/thumb/a/ab/Fixture.jpg/640px-Fixture.jpg',
-        descriptionurl: 'https://commons.wikimedia.org/wiki/File:Fixture.jpg', mime: 'image/jpeg', extmetadata: { Artist: { value: '<b>Fixture Author</b>' }, LicenseShortName: { value: 'CC BY-SA 4.0' },
+      mediaCalls.push(url.hostname); const title = url.searchParams.get('titles')
+      assert.ok(['File:Fixture.jpg', 'File:ArticleFixture.jpg'].includes(title)); const filename = title.slice(5)
+      return Response.json({ query: { pages: [{ title, imageinfo: [{ thumburl: `https://thumb.wikimedia.org/wikipedia/commons/thumb/a/ab/${filename}/640px-${filename}`,
+        descriptionurl: `https://commons.wikimedia.org/wiki/${title}`, mime: 'image/jpeg', extmetadata: { Artist: { value: '<b>Fixture Author</b>' }, LicenseShortName: { value: 'CC BY-SA 4.0' },
           LicenseUrl: { value: 'https://creativecommons.org/licenses/by-sa/4.0' } } }] }] } })
     }
     assert.equal(url.origin, 'https://api.geoapify.com'); assert.equal(url.searchParams.get('apiKey'), testApiKey)
@@ -38,9 +45,9 @@ test('attractions and nearby discovery run together through the existing shared 
     assert.ok(Number.isFinite(dispatchedAt) && dispatchedAt > 0)
     starts.push(dispatchedAt)
     if (url.pathname === '/v2/place-details') {
-      assert.equal(url.searchParams.get('id'), 'details-museum'); assert.equal(url.searchParams.get('features'), 'details')
-      const item = feature('details-museum', 'Fixture Museum', ['entertainment.museum'])
-      item.properties.wiki_and_media = { wikipedia: 'en:Fixture Museum' }
+      assert.equal(url.searchParams.get('id'), articleOnly ? 'article-museum' : 'details-museum'); assert.equal(url.searchParams.get('features'), 'details')
+      const item = feature(articleOnly ? 'article-museum' : 'details-museum', 'Fixture Museum', ['entertainment.museum'])
+      if (!articleOnly) item.properties.wiki_and_media = { wikipedia: 'en:Fixture Museum' }
       return Response.json({ features: [item] })
     }
     if (url.pathname === '/v2/places') {
@@ -52,7 +59,7 @@ test('attractions and nearby discovery run together through the existing shared 
       if (category === 'leisure.park' && failParks) return new Response(null, { status: 502 })
       if (category === 'entertainment.zoo') return Response.json({ type: 'FeatureCollection', features: [] })
       return Response.json({ type: 'FeatureCollection', features: category === 'entertainment.museum'
-        ? [feature(detailsOnly ? 'details-museum' : 'fixture-museum', 'Fixture Museum', ['entertainment.museum'])]
+        ? [feature(articleOnly ? 'article-museum' : detailsOnly ? 'details-museum' : 'fixture-museum', 'Fixture Museum', ['entertainment.museum'])]
         : [feature('fixture-memorial', 'Fixture Memorial', ['leisure.park', 'tourism.sights.memorial'])] })
     }
     assert.ok(['/v1/geocode/search', '/v1/geocode/reverse'].includes(url.pathname))
@@ -129,13 +136,27 @@ test('attractions and nearby discovery run together through the existing shared 
       assert.equal((await post('attractions/photo', { descriptor, placeId: 'details-museum' })).status, 200); assert.equal(calls.length, 18)
       assert.equal((await post('attractions/photo', { descriptor, placeId: 'unknown-venue' })).status, 400); assert.equal(calls.length, 18)
     })
+    await t.test('an unreferenced venue uses its coordinate-verified article photo through native RPC without an extra Geoapify attempt', async () => {
+      articleOnly = true
+      const before = calls.length
+      const list = await post('attractions', { descriptor, category: 'museums' }); assert.equal(list.status, 200)
+      assert.equal((await list.json()).places[0].id, 'article-museum')
+      const response = await post('attractions/photo', { descriptor, placeId: 'article-museum' })
+      assert.equal(response.status, 200, await response.clone().text())
+      const result = await response.json(); assert.equal(result.photo.author, 'Fixture Author')
+      assert.equal(result.photo.pageUrl, 'https://commons.wikimedia.org/wiki/File:ArticleFixture.jpg')
+      assert.equal(result.diagnostic.status, 'available'); assert.equal(articleQueries, 1)
+      assert.equal(calls.length, before + 2) // one category, one exact details; article/media calls are separate
+      assert.equal((await post('attractions/photo', { descriptor, placeId: 'article-museum' })).status, 200)
+      assert.equal(calls.length, before + 2); assert.equal(articleQueries, 1)
+    })
     await t.test('an attraction 429 persists the same cooldown used by search and survives restart', async () => {
-      throttle = true
+      throttle = true; const before = calls.length
       const first = await post('attractions', { descriptor }); assert.equal(first.status, 429)
-      assert.equal(first.headers.get('Retry-After'), '60'); assert.equal(calls.length, 19)
+      assert.equal(first.headers.get('Retry-After'), '60'); assert.equal(calls.length, before + 1)
       await runtime.dispose(); runtime = new Miniflare(options)
       const blocked = await post('locations/search', { type: 'city', query: 'Newark' })
-      assert.equal(blocked.status, 429); assert.ok(Number(blocked.headers.get('Retry-After')) > 50); assert.equal(calls.length, 19)
+      assert.equal(blocked.status, 429); assert.ok(Number(blocked.headers.get('Retry-After')) > 50); assert.equal(calls.length, before + 1)
     })
   } finally { await runtime.dispose(); rmSync(persistence, { recursive: true, force: true }) }
 })
