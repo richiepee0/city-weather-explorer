@@ -22,8 +22,8 @@ export class GeoapifyBudget extends DurableObject<BudgetEnv> {
     this.provider = new BudgetedGeoapify(ctx.storage, new Geoapify(env.GEOAPIFY_API_KEY ?? ''))
     this.weatherProvider = new BudgetedWeather(ctx.storage, input => new OpenMeteo().lookup(input))
     this.nearbyProvider = new NearbyDiscovery({
-      reverse: (point, timeoutMs = 5000) => this.provider.bounded(ms => new Geoapify(env.GEOAPIFY_API_KEY ?? '', undefined, ms).reverse(point), Date.now() + timeoutMs),
-      candidates: (point, offset, timeoutMs) => this.provider.bounded(ms => discoverCandidates(env.GEOAPIFY_API_KEY ?? '', point, offset, ms), Date.now() + timeoutMs),
+      reverse: (point, remainingMs = 5000) => this.provider.bounded(ms => new Geoapify(env.GEOAPIFY_API_KEY ?? '', undefined, ms).reverse(point), Date.now() + remainingMs),
+      candidates: (point, offset, remainingMs) => this.provider.bounded(ms => discoverCandidates(env.GEOAPIFY_API_KEY ?? '', point, offset, ms), Date.now() + remainingMs),
     })
     this.attractionsProvider = new AttractionsDiscovery((point, category, deadline) =>
       this.provider.bounded(ms => loadAttractionCategory(env.GEOAPIFY_API_KEY ?? '', point, category, ms), deadline))

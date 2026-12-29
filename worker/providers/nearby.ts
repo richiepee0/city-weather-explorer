@@ -11,8 +11,9 @@ export type NearbyReply = { ok: true; result: NearbyResult } | {
 }
 export interface NearbyNamespace { getByName(name: string): { nearby(coordinates: Place['coordinates']): Promise<NearbyReply> } }
 export interface DiscoveryProvider {
-  reverse(coordinates: Place['coordinates'], timeoutMs?: number): Promise<ProviderResult>
-  candidates(coordinates: Place['coordinates'], offset: number, timeoutMs: number): Promise<CandidatePage>
+  // Includes queue/pacing time; the budget coordinator separately caps each I/O.
+  reverse(coordinates: Place['coordinates'], remainingMs?: number): Promise<ProviderResult>
+  candidates(coordinates: Place['coordinates'], offset: number, remainingMs: number): Promise<CandidatePage>
 }
 const identity = (place: Place) => `${place.countryCode}:${place.state}:${place.id}`
 const deadlineFault = () => new ApiFault(504, 'PROVIDER_TIMEOUT', 'Nearby-city discovery took too long. Please retry.')
@@ -29,7 +30,9 @@ export class NearbyDiscovery {
     if (this.busy) return { ok: false, status: 429, code: 'RATE_LIMITED', message: 'Nearby discovery is already running. Please wait.', retryAfterSeconds: 15 }
     this.busy = true
     const deadline = this.now() + 15000
-    const remaining = () => { const ms = deadline - this.now(); if (ms <= 0) throw deadlineFault(); return Math.min(5000, ms) }
+    // Queue wait and pacing use the remaining discovery budget. The shared
+    // coordinator caps actual provider I/O at five seconds after dispatch.
+    const remaining = () => { const ms = deadline - this.now(); if (ms <= 0) throw deadlineFault(); return ms }
     const reasons = new Set<NearbyResult['reasons'][number]>(['source_coverage'])
     let retryAfterSeconds: number | undefined
     const cities = new Map<string, NearbyResult['cities'][number]>()

@@ -1,6 +1,9 @@
 import { afterEach, describe, expect, it, vi } from 'vitest'
 import { BudgetedGeoapify, type BudgetStorage } from '../../worker/providers/geoapify-budget'
 import { ApiFault } from '../../worker/http'
+import { NearbyDiscovery } from '../../worker/providers/nearby'
+import { testOrigin } from './location-fixtures'
+import { nearbyPlace } from './nearby-fixtures'
 
 afterEach(() => vi.useRealTimers())
 function fixture() {
@@ -12,6 +15,36 @@ function fixture() {
   return { budget: new BudgetedGeoapify(storage, provider), data, provider }
 }
 describe('discovery uses the existing shared budget', () => {
+  it('verifies a nearby city after a slow attraction step without shortening the overall discovery deadline', async () => {
+    const f = fixture(), timeouts: number[] = []
+    const harrison = nearbyPlace('boundary-harrison')
+    const result = (place: typeof harrison) => ({ places: [place], partial: false, retrievedAt: new Date().toISOString() })
+    const reverse = vi.fn(async (point: typeof testOrigin.place.coordinates, timeoutMs = 5000) =>
+      f.budget.bounded(async ms => {
+        timeouts.push(ms)
+        return result(point === testOrigin.place.coordinates ? testOrigin.place : harrison)
+      }, Date.now() + timeoutMs))
+    const candidates = vi.fn(async (_point: typeof testOrigin.place.coordinates, _offset: number, timeoutMs: number) =>
+      f.budget.bounded(async ms => {
+        timeouts.push(ms)
+        return { candidates: [{ id: 'point-harrison', coordinates: harrison.coordinates }], partial: false, hasMore: false }
+      }, Date.now() + timeoutMs))
+    const discovery = new NearbyDiscovery({ reverse, candidates })
+    const nearby = discovery.discover(testOrigin.place.coordinates)
+    const attraction = f.budget.bounded(ms => {
+      timeouts.push(ms)
+      return new Promise(resolve => setTimeout(resolve, 4000))
+    }, Date.now() + 15000)
+    await vi.advanceTimersByTimeAsync(8000)
+    await attraction
+    expect(await nearby).toMatchObject({ ok: true, result: {
+      cities: [{ place: { id: 'boundary-harrison' } }], partial: false, reasons: ['source_coverage'],
+    } })
+    expect(reverse).toHaveBeenCalledTimes(2)
+    expect(candidates).toHaveBeenCalledTimes(1)
+    expect(timeouts.every(ms => ms > 0 && ms <= 5000)).toBe(true)
+    expect(f.data.get('budget-v1')).toMatchObject({ count: 4 })
+  })
   it('serializes concurrent nearby/attraction steps with shared pacing and the same counter', async () => {
     const f = fixture(), order: string[] = []
     const first = f.budget.bounded(async () => { order.push('nearby'); return 'nearby' }, Date.now() + 5000)

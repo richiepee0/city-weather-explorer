@@ -27,4 +27,6 @@ The shared Geoapify cap remains **100 attempts per UTC day**, with the existing 
 
 ## Historical work
 
+Deployed smoke check on December 29, 2026: selecting Newark, NJ loaded weather and 65 attractions. The first six named museum cards retained forecast-based reasons, distances, addresses and map/directions links. The attraction region contained zero images or figures and no photo/illustration messages or credits. The seven-day outlook was collapsed. Selecting Restaurants loaded 20 named results with reasons and destination links. Spas and manicure/pedicure controls were absent. This records one desktop live journey; mobile layout, no-photo-request and three-engine accessibility coverage remain automated checks rather than a new manual phone test.
+
 PRs #16 and #18–#20 contain the attempted venue-photo implementation and its validation findings. Their work remains in Git history. Actual-photo coverage is no longer an acceptance gate for this test project's current scope; the earlier unresolved image issue is retired rather than claimed to be fixed.

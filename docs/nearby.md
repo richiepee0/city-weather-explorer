@@ -44,6 +44,8 @@ The full deployed city-switch journey, dense/rural/border/Alaska/Hawaii/DC provi
 
 SCRUM-14 shares nearby/attraction provider steps through a bounded eight-slot FIFO in the same existing coordinator. Queue wait and pacing count toward each step's deadline; expired queued work never dispatches. This avoids initial section-load collisions without increasing the daily allowance or adding provider retries. See [attraction coordination and limits](attractions.md).
 
+On December 29, 2026 a live Newark selection loaded weather and 65 attractions but returned no verified nearby cities. A regression fixture reproduced an empty partial result when a four-second attraction lookup plus required pacing exhausted a nearby step's five-second queue window. Nearby steps now pass the remaining fifteen-second discovery budget to the shared queue; the coordinator still limits each dispatched provider fetch/body read to five seconds. The daily allowance, one-second settlement pacing, queue size, resolution/page limits and no-retry policy are unchanged. This fixes the reproduced early queue expiry; deployed nearby acceptance must be repeated after this change and provider coverage remains bounded.
+
 ## Jira acceptance checklist
 
 - Discover up to five verified distinct supported cities within 30 miles of the selected origin.
