@@ -16,7 +16,9 @@ Discovery modules and their styles are split from the home bundle. Things to do 
 
 The existing `meta.partial` and `meta.reasons` distinguish deadline, provider failure, rate limiting and incomplete bounded verification from a completed empty result. Only a completed empty response uses the ordinary no-verified-cities message. A partial refresh with zero verified cities retains a previously verified list for the same query identity, with its original verification time clearly labelled. A genuine completed empty refresh replaces the old list. Requests still respect Retry-After and require an explicit refresh.
 
-This change removes eager first-load contention by design. It does not establish the exact cause of every earlier live empty result or guarantee five cities from every bounded search. A live check of opening Nearby cities from a fresh selection remains required after deployment. The now-distinct messages allow a remaining timeout or provider failure to be identified instead of presenting it as empty geography.
+This change removes eager first-load contention by design. It does not establish the exact cause of every earlier live empty result or guarantee five cities from every bounded search. The now-distinct messages allow a remaining timeout or provider failure to be identified instead of presenting it as empty geography.
+
+The deployed PR #23 check opened Nearby cities from a fresh Newark selection and returned Harrison, East Newark, Kearny, East Orange and Irvington on the first opening, with weather for all five and no list refresh. Weather and 65 attractions had loaded automatically, and returning to Things to do restored its prior list. The owner accepted the lightweight flow and subsequently reported passes for core phone/desktop journeys, slow connections/error/API-limit behavior, hosting and documented limitations. This completes the agreed test project acceptance; it is not a guarantee of exhaustive provider coverage or a separate production launch. See the [demo summary and evidence](demo-summary.md).
 
 ## Verification
 
