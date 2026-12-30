@@ -44,7 +44,7 @@ export function NearbyPanel({ selection, units, onSelect, onReady }: { selection
   const reference = useRef(selection), retryAt = useRef(0)
   const client = useQueryClient(), identity = weatherIdentity(selection)
   const query = useQuery({ queryKey: ['nearby', identity], staleTime: 3600000, gcTime: 3600000,
-    retry: false, refetchOnMount: false, refetchOnWindowFocus: false, refetchOnReconnect: false,
+    retry: false, retryOnMount: false, refetchOnMount: false, refetchOnWindowFocus: false, refetchOnReconnect: false,
     queryFn: async ({ signal }): Promise<NearbyData> => {
       await Promise.resolve(); signal.throwIfAborted()
       if (retryAt.current > Date.now()) throw new WeatherError('Please wait before retrying nearby cities.', 'RATE_LIMITED', retryAt.current)
@@ -58,7 +58,8 @@ export function NearbyPanel({ selection, units, onSelect, onReady }: { selection
         return result.nearby
       } catch (error) { if (error instanceof WeatherError) retryAt.current = error.retryAt; throw error }
     } })
-  const until = retryAt.current
+  const until = Math.max(query.error instanceof WeatherError ? query.error.retryAt : 0,
+    query.data?.meta.retryAfterSeconds ? query.dataUpdatedAt + query.data.meta.retryAfterSeconds * 1000 : 0)
   const subscribe = useCallback((notify: () => void) => {
     if (until <= Date.now()) return () => {}
     const timer = setTimeout(notify, Math.min(2147483647, until - Date.now() + 10)); return () => clearTimeout(timer)

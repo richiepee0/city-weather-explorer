@@ -73,3 +73,21 @@ it('waits for an unfinished place search before dispatching an explicitly opened
   finish(); await screen.findByText(/No verified nearby cities/)
   expect(nearbyCalls).toBe(1)
 })
+
+it.each(['Things to do', 'Nearby cities'])('preserves a server cooldown when %s is closed and reopened', async section => {
+  let calls = 0
+  const limited = () => { calls++; return HttpResponse.json({ error: { code: 'RATE_LIMITED', message: 'Please wait.', retryAfterSeconds: 60 } }, { status: 429 }) }
+  server.use(http.post('*/api/weather', () => HttpResponse.json(weatherFixture(Date.now()))),
+    http.post('*/api/attractions', () => section === 'Things to do' ? limited() : HttpResponse.json(attractionsFixture())),
+    http.post('*/api/nearby-cities', limited))
+  setup(); await screen.findByText('11 mph')
+  if (section === 'Nearby cities') await userEvent.click(screen.getByRole('button', { name: section }))
+  await screen.findByRole('alert')
+  const refresh = section === 'Things to do' ? 'Refresh places' : 'Refresh cities'
+  expect(screen.getByRole('button', { name: refresh })).toBeDisabled()
+  await userEvent.click(screen.getByRole('button', { name: 'Weather' }))
+  await userEvent.click(screen.getByRole('button', { name: section }))
+  await screen.findByRole('alert')
+  expect(screen.getByRole('button', { name: refresh })).toBeDisabled()
+  expect(calls).toBe(1)
+})

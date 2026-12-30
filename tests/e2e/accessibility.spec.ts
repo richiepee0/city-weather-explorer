@@ -165,8 +165,11 @@ test('200-percent text and WCAG text spacing preserve the narrow-screen controls
 
 test('ZIP entry preserves leading zeros and identifies representative-point distances', async ({ page }, info) => {
   await fixture(page); await page.goto('/'); await choose(page, true)
-  await expect(page.getByText("Distances start at the ZIP area's representative point.", { exact: true })).toHaveCount(2)
+  await expect(page.getByText("Distances start at the ZIP area's representative point.", { exact: true })).toHaveCount(1)
   await scan(page, info, 'zip-origin')
+  await page.getByRole('button', { name: 'Nearby cities', exact: true }).click()
+  await expect(page.getByText("Distances start at the ZIP area's representative point.", { exact: true })).toHaveCount(1)
+  await scan(page, info, 'zip-origin-nearby')
 })
 
 test('validation is linked to the input and recovery statuses remain available to assistive technology', async ({ page }, info) => {
