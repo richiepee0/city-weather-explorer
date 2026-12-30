@@ -1,7 +1,6 @@
-.dashboard { display: grid; grid-template-columns: minmax(0, 1fr) 310px; grid-template-areas: "weather nearby" "attractions nearby"; gap: 1.5rem; align-items: start; }
+.dashboard { display: grid; grid-template-columns: minmax(0, 1fr); gap: 1.5rem; align-items: start; }
 .dashboard > * { min-width: 0; }
-.weather { grid-area: weather; }
-.nearby { grid-area: nearby; }
-.attractions { grid-area: attractions; }
-@media (max-width: 1050px) { .dashboard { grid-template-columns: minmax(0, 1fr); grid-template-areas: "weather" "attractions" "nearby"; } }
+.choices { display: flex; flex-wrap: wrap; gap: .65rem; }
+.choices button { min-height: 44px; padding: .65rem .85rem; background: var(--color-surface); color: var(--color-text); border: 1px solid var(--color-control-border); border-radius: 2rem; font-size: .85rem; cursor: pointer; }
+.choices button[aria-expanded="true"] { background: var(--color-text); color: white; }
 .weather > section { margin-bottom: 0; }

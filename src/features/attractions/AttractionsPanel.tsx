@@ -1,4 +1,4 @@
-import { useState } from 'react'
+import { useEffect, useState } from 'react'
 import type { LocationResolveResponse } from '../../../shared/contracts/location'
 import { enabledAttractionCategories, attractionCategoryLabels, type AttractionCategory } from '../../../shared/contracts/attractions'
 import type { Units } from '../../../shared/weather'
@@ -11,9 +11,10 @@ import { ForecastSuggestions } from './ForecastSuggestions'
 import { useForecastTime } from './useForecastTime'
 import styles from './AttractionsPanel.module.css'
 
-export function AttractionsPanel({ selection, units, forecast, forecastFailed, forecastStale, forecastLoading }: {
-  selection: LocationResolveResponse; units: Units; forecast?: WeatherResponse; forecastFailed?: boolean; forecastStale?: boolean; forecastLoading?: boolean
+export function AttractionsPanel({ selection, units, forecast, forecastFailed, forecastStale, forecastLoading, onReady }: {
+  selection: LocationResolveResponse; units: Units; forecast?: WeatherResponse; forecastFailed?: boolean; forecastStale?: boolean; forecastLoading?: boolean; onReady?: () => void
 }) {
+  useEffect(() => onReady?.(), [onReady])
   const [category, setCategory] = useState<AttractionCategory | 'all'>('all')
   const remoteCategory = category === 'restaurants' ? category : undefined
   const query = useAttractions(selection, remoteCategory)

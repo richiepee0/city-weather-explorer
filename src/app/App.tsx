@@ -186,7 +186,6 @@ export default function App() {
                 {resolving === option.reference ? ' — Selecting…' : ' →'}</button></li>)}</ul></div>}
             {selected?.location.kind === 'device' && <p className={styles.searchHint}>Using your device location, which may be approximate. Search by city or ZIP code to choose another place.</p>}
           </div>
-          {selected && <nav className={styles.planLinks} aria-label="Plan your visit"><a href="#attractions-title">Things to do</a><a href="#nearby-title">Nearby cities</a><a href="#weather-title">Weather</a></nav>}
           <div className={styles.orbit} aria-hidden="true"><span /></div>
         </section>
         {selected && <LocationDashboard key={selected.descriptor} selection={selected} onSelect={value => {
