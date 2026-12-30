@@ -42,6 +42,7 @@ test('attraction categories, links, units, recovery and city switching work at 3
   await expect(places.getByRole('alert')).toContainText('showing previously retrieved places')
   await expect(places.getByRole('heading', { name: 'Fixture Park', exact: true })).toBeVisible()
   failRefresh = false
+  await page.getByRole('button', { name: 'Nearby cities', exact: true }).click()
   await page.getByRole('button', { name: 'Explore Harrison', exact: true }).click()
   await expect(page.getByRole('heading', { name: 'Weather in Harrison, NJ' })).toBeFocused()
   const next = page.getByRole('region', { name: 'Places to explore near Harrison, NJ' })

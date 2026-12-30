@@ -19,6 +19,39 @@ function wrap(view: React.ReactNode) {
 beforeEach(() => localStorage.clear())
 afterEach(() => { clients.splice(0).forEach(client => client.clear()); vi.restoreAllMocks() })
 describe('nearby city comparisons', () => {
+  it.each([
+    ['deadline', /did not finish in time/i],
+    ['provider_failure', /service could not finish/i],
+    ['lookup_limit', /could not finish verifying/i],
+  ])('distinguishes incomplete %s discovery from a completed empty search', async (reason, message) => {
+    let calls = 0
+    server.use(http.post('*/api/nearby-cities', () => {
+      calls++
+      const data = nearbyFixture(); data.cities = []; data.meta.partial = true
+      return HttpResponse.json({ ...data, meta: { ...data.meta, reasons: ['source_coverage', reason] } })
+    }))
+    wrap(<NearbyPanel selection={resolvedFixture()} units="imperial" onSelect={vi.fn()} />)
+    expect(await screen.findByText(message)).toBeInTheDocument()
+    expect(screen.queryByText(/No verified nearby cities/)).not.toBeInTheDocument()
+    expect(calls).toBe(1)
+  })
+  it('keeps previously verified cities with an honest label when a refresh returns incomplete empty results', async () => {
+    let calls = 0
+    server.use(http.post('*/api/nearby-cities', () => {
+      const data = nearbyFixture()
+      return HttpResponse.json(++calls === 1 ? data : { ...data, cities: [], meta: { ...data.meta, partial: true, reasons: ['source_coverage', 'deadline'] } })
+    }), http.post('*/api/weather', () => {
+      const data = weatherFixture(Date.now()); data.scope = 'current'; data.hourly = []
+      return HttpResponse.json(data)
+    }))
+    wrap(<NearbyPanel selection={resolvedFixture()} units="imperial" onSelect={vi.fn()} />)
+    await screen.findByRole('heading', { name: 'Harrison, NJ' })
+    await userEvent.click(screen.getByRole('button', { name: 'Refresh cities' }))
+    expect(await screen.findByText(/Showing previously verified cities/)).toBeInTheDocument()
+    expect(screen.getByRole('heading', { name: 'Harrison, NJ' })).toBeInTheDocument()
+    expect(screen.queryByText(/No verified nearby cities/)).not.toBeInTheDocument()
+    expect(calls).toBe(2)
+  })
   it('shares units, isolates card failures, uses current-only weather and selects a city without geocoding', async () => {
     let discoveries = 0
     const scopes: string[] = [], select = vi.fn()
@@ -31,6 +64,7 @@ describe('nearby city comparisons', () => {
         return HttpResponse.json(data)
       }))
     wrap(<LocationDashboard selection={resolvedFixture()} onSelect={select} />)
+    await userEvent.click(screen.getByRole('button', { name: 'Nearby cities' }))
     const sidebar = await screen.findByRole('complementary', { name: 'Nearby cities' })
     expect(await within(sidebar).findByText('50°F', {}, { timeout: 5000 })).toBeInTheDocument()
     expect(await within(sidebar).findByText(/Fixture failure/, {}, { timeout: 5000 })).toBeInTheDocument()

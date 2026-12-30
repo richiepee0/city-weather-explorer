@@ -9,7 +9,7 @@ export function useAttractions(selection: LocationResolveResponse, category?: At
   const reference = useRef(selection), cooldown = useRef(0)
   const identity = weatherIdentity(selection), client = useQueryClient()
   const query = useQuery({ queryKey: ['attractions', identity, category ?? 'attractions'], staleTime: 3600000, gcTime: 3600000,
-    retry: false, refetchOnMount: false, refetchOnWindowFocus: false, refetchOnReconnect: false,
+    retry: false, retryOnMount: false, refetchOnMount: false, refetchOnWindowFocus: false, refetchOnReconnect: false,
     queryFn: async ({ signal }) => {
       await Promise.resolve(); signal.throwIfAborted()
       if (cooldown.current > Date.now()) throw new WeatherError('Please wait before refreshing places.', 'RATE_LIMITED', cooldown.current)
@@ -19,7 +19,8 @@ export function useAttractions(selection: LocationResolveResponse, category?: At
         return { ...result.attractions, selection: result.selection }
       } catch (error) { if (error instanceof WeatherError) cooldown.current = error.retryAt; throw error }
     } })
-  const until = cooldown.current
+  const until = Math.max(query.error instanceof WeatherError ? query.error.retryAt : 0,
+    query.data?.meta.retryAfterSeconds ? query.dataUpdatedAt + query.data.meta.retryAfterSeconds * 1000 : 0)
   const subscribe = useCallback((notify: () => void) => {
     if (until <= Date.now()) return () => {}
     const timer = setTimeout(notify, Math.min(2147483647, until - Date.now() + 10)); return () => clearTimeout(timer)

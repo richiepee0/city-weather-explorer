@@ -50,12 +50,14 @@ async function choose(page: Page, zip = false) {
   await page.getByRole('button', { name: 'Search', exact: true }).click()
   await page.getByRole('button', { name: zip ? 'Newark, NJ 07102 →' : 'Newark, NJ →', exact: true }).click()
   await expect(page.getByRole('heading', { name: zip ? 'Weather in Newark, NJ 07102' : 'Weather in Newark, NJ', exact: true })).toBeFocused()
-  await expect(page.getByRole('heading', { name: 'Fixture Museum', exact: true })).toBeVisible()
+  await page.getByRole('button', { name: 'Nearby cities', exact: true }).click()
   // Waiting for the last currently matching refresh button can finish early
   // while the other card still says Updating. Wait for both named cards.
   for (const city of ['Harrison, NJ', 'Kearny, NJ']) {
     await expect(page.getByRole('button', { name: `Refresh card for ${city}`, exact: true })).toBeEnabled()
   }
+  await page.getByRole('button', { name: 'Things to do', exact: true }).click()
+  await expect(page.getByRole('heading', { name: 'Fixture Museum', exact: true })).toBeVisible()
 }
 async function fits(page: Page) {
   expect(await page.evaluate(() => document.documentElement.scrollWidth <= document.documentElement.clientWidth + 1)).toBe(true)
@@ -67,7 +69,10 @@ async function fits(page: Page) {
 
 test('home and loaded dashboard have no automatically detected WCAG A/AA or best-practice violations', async ({ page }, info) => {
   await fixture(page); await page.goto('/'); await expect(page.getByText('Service available', { exact: true })).toBeVisible()
-  await scan(page, info, 'home'); await choose(page); await scan(page, info, 'dashboard')
+  await scan(page, info, 'home'); await choose(page); await scan(page, info, 'things-to-do')
+  await page.getByRole('button', { name: 'Nearby cities', exact: true }).click()
+  await expect(page.getByRole('button', { name: 'Refresh card for Harrison, NJ', exact: true })).toBeEnabled()
+  await scan(page, info, 'nearby-cities')
   await info.attach('dashboard-accessibility-tree.yml', { body: await page.getByRole('main').ariaSnapshot(), contentType: 'text/yaml' })
 })
 
@@ -113,6 +118,7 @@ test('keyboard search, forecast scrolling and nearby switching retain context an
   await page.keyboard.press('Tab'); const hours = page.getByRole('group', { name: 'Hourly forecast', exact: true })
   await expect(hours).toBeFocused(); await expect(hours).toHaveAccessibleDescription(/left and right arrow keys/)
   await page.keyboard.press('ArrowRight'); await expect.poll(() => hours.evaluate(element => element.scrollLeft)).toBeGreaterThan(0)
+  await page.getByRole('button', { name: 'Nearby cities', exact: true }).focus(); await page.keyboard.press('Enter')
   await expect(page.getByRole('button', { name: 'Refresh card for Harrison, NJ', exact: true })).toBeEnabled()
   await expect(page.getByRole('button', { name: 'Refresh card for Kearny, NJ', exact: true })).toBeEnabled()
   await page.getByRole('button', { name: 'Explore Harrison', exact: true }).focus(); await page.keyboard.press('Enter')
@@ -145,6 +151,13 @@ test('200-percent text and WCAG text spacing preserve the narrow-screen controls
     ['attractions', page.getByRole('heading', { name: 'Places to explore near Newark, NJ', exact: true })],
     ['place-card', page.getByRole('heading', { name: 'Fixture Museum', exact: true })],
   ] as const) {
+    if (name === 'nearby') {
+      await page.getByRole('button', { name: 'Nearby cities', exact: true }).click()
+      await expect(locator).toBeVisible()
+    } else if (name === 'attractions') {
+      await page.getByRole('button', { name: 'Things to do', exact: true }).click()
+      await expect(locator).toBeVisible()
+    }
     await locator.evaluate(element => element.scrollIntoView({ block: 'start', behavior: 'instant' }))
     await info.attach(`enlarged-${name}.png`, { body: await page.screenshot(), contentType: 'image/png' })
   }
@@ -152,8 +165,11 @@ test('200-percent text and WCAG text spacing preserve the narrow-screen controls
 
 test('ZIP entry preserves leading zeros and identifies representative-point distances', async ({ page }, info) => {
   await fixture(page); await page.goto('/'); await choose(page, true)
-  await expect(page.getByText("Distances start at the ZIP area's representative point.", { exact: true })).toHaveCount(2)
+  await expect(page.getByText("Distances start at the ZIP area's representative point.", { exact: true })).toHaveCount(1)
   await scan(page, info, 'zip-origin')
+  await page.getByRole('button', { name: 'Nearby cities', exact: true }).click()
+  await expect(page.getByText("Distances start at the ZIP area's representative point.", { exact: true })).toHaveCount(1)
+  await scan(page, info, 'zip-origin-nearby')
 })
 
 test('validation is linked to the input and recovery statuses remain available to assistive technology', async ({ page }, info) => {
